@@ -46,6 +46,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Show native open dialog for file/folder selection
   showOpenDialog: (options) => ipcRenderer.invoke('show-open-dialog', options),
+  showSaveDialog: (options) => ipcRenderer.invoke('show-save-dialog', options),
+
+  // AOS tenant details (%LOCALAPPDATA%\FlyMigration\shared-config.json) - used by AOS Setup
+  getSharedConfig: () => ipcRenderer.invoke('get-shared-config'),
+  saveSharedConfig: (values) => ipcRenderer.invoke('save-shared-config', values),
 
   // Read VBU CSV file for domain dropdown
   readVbuCsv: (filePath) => ipcRenderer.invoke('read-vbu-csv', filePath),

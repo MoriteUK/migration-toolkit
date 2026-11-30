@@ -1,7 +1,15 @@
 {
-  "version": "2.9.252",
+  "version": "2.9.253",
   "releaseDate": "2026-11-30",
   "changelog": [
+    {
+      "version": "2.9.253",
+      "date": "2026-11-30",
+      "changes": [
+        "Fixed: AOS Setup 'Sign in to AOS' and 'Create App Profile & Grant Consent' failed with 'window.electronAPI.saveSharedConfig is not a function'. getSharedConfig / saveSharedConfig were accidentally dropped from preload.js in v2.9.52, so both buttons failed and the saved target tenant details no longer loaded into the fields",
+        "Fixed: OneDrive 'export clean CSV' Browse button (showSaveDialog was also missing from preload.js)"
+      ]
+    },
     {
       "version": "2.9.252",
       "date": "2026-11-30",
