@@ -29,7 +29,7 @@ Write-Host ''
 
 . (Join-Path $PSScriptRoot 'Ensure-GraphModules.ps1') -GraphModules @('Microsoft.Graph.Identity.Governance','Microsoft.Graph.Users')
 
-Write-Host 'Connecting to Microsoft Graph — sign in with a Global Administrator account...'
+Write-Host 'Connecting to Microsoft Graph - sign in with a Global Administrator of the TARGET (destination) tenant, not the source tenant...'
 Connect-MgGraph -Scopes 'RoleManagement.ReadWrite.Directory','User.Read.All' -NoWelcome -ErrorAction Stop
 Write-Host 'Connected.'
 Write-Host ''

@@ -635,23 +635,36 @@
       <div id="avepointAosView" class="view-container hidden">
         <h2 class="view-title">AOS Setup</h2>
 
-        <p class="form-help" style="margin-bottom: 12px;">
-          Complete the three steps below in order. Step 1 must finish before the Fly consent
-          in Step 3 will succeed.
-        </p>
+        <div style="border-left:4px solid var(--color-accent); background:rgba(0,100,180,0.07); border-radius:6px; padding:10px 14px; margin-bottom:12px; font-size:13px; line-height:1.5;">
+          <strong>This whole page is for the TARGET (destination) tenant</strong>: the new tenant the customer is
+          migrating <em>into</em>, e.g. <code>mbufara.onmicrosoft.com</code>. It's the same tenant as the customer's
+          <strong>Domain</strong> in Settings &rarr; Customers.<br>
+          Don't enter or sign in to the <strong>source</strong> (old) tenant anywhere on this page.
+          <div style="margin-top:6px;">
+            Complete the three steps in order. Step 1 must finish before the Fly consent in Step 3 will succeed.
+            You'll be asked to sign in three times:
+            <ol style="margin:4px 0 0 18px; padding:0;">
+              <li><strong>Step 1:</strong> Microsoft sign-in as a <strong>Global Administrator of the target tenant</strong></li>
+              <li><strong>Step 2:</strong> AvePoint (AOS / Fly portal) sign-in with <strong>your own AvePoint account</strong>, not a customer account</li>
+              <li><strong>Step 3:</strong> Microsoft consent prompts: approve them as the <strong>target tenant account from Step 1</strong></li>
+            </ol>
+          </div>
+        </div>
 
         <!-- Step 1: Exchange Administrator role -->
         <div class="form-card form-card-compact" style="margin-bottom:12px;">
           <h3 class="form-card-title" style="display:flex;align-items:center;gap:8px;">
             <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-accent);color:#fff;font-size:11px;font-weight:700;flex-shrink:0;">1</span>
-            Assign Exchange Administrator Role
+            Assign Exchange Administrator Role <span style="font-weight:normal;font-size:12px;color:var(--color-text-muted)">(target tenant)</span>
           </h3>
-          <p class="form-help" style="margin-bottom:8px;">Required before granting consent — the Fly Exchange consent will fail if the account doesn't already hold this role. Sign in with a <strong>Global Administrator</strong> account when prompted.</p>
+          <p class="form-help" style="margin-bottom:8px;">Gives the <strong>target tenant</strong> admin account the Exchange Administrator role. The Fly Exchange consent in Step 3 fails without it.
+            When the Microsoft sign-in window opens, sign in as a <strong>Global Administrator of the target tenant</strong>, not the source tenant.</p>
 
           <div class="form-row" style="align-items:flex-end; gap:10px;">
             <div class="form-group flex-1" style="margin:0;">
-              <label class="form-label">Account UPN <span style="font-weight:normal;color:var(--color-text-muted)">(the account that will approve the consent)</span></label>
-              <input type="text" class="form-input form-input-compact" id="aosExchangeAdminUpn" placeholder="e.g. admin@ourvolaris.onmicrosoft.com">
+              <label class="form-label">Target tenant admin UPN <span style="font-weight:normal;color:var(--color-text-muted)">(the account that will approve the consent in Step 3)</span></label>
+              <input type="text" class="form-input form-input-compact" id="aosExchangeAdminUpn" placeholder="e.g. itvolaris@mbufara.onmicrosoft.com"
+                     title="An account in the TARGET (destination) tenant, usually the customer's admin account from Settings → Customers">
             </div>
             <button type="button" class="btn btn-primary btn-compact" id="aosAddExchangeAdminBtn" style="white-space:nowrap;">
               Assign Role
@@ -667,27 +680,34 @@
         <div class="form-card form-card-compact">
           <h3 class="form-card-title" style="display:flex;align-items:center;gap:8px;">
             <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-accent);color:#fff;font-size:11px;font-weight:700;flex-shrink:0;">2</span>
-            Sign In to AOS
+            Enter Target Tenant &amp; Sign In to AOS
           </h3>
-          <p class="form-help" style="margin-bottom:8px;">Enter tenant details, then sign in to AOS to save a browser session for the automation.</p>
+          <p class="form-help" style="margin-bottom:8px;">Enter the <strong>target (destination) tenant</strong> details below. Then click <em>Sign in to AOS</em> and sign in to the
+            AvePoint portal with <strong>your own AvePoint account</strong>. That saves a browser session the automation in Step 3 uses.
+            This sign-in is to AvePoint, not to the source or target Microsoft tenant.</p>
 
           <div class="form-row">
             <div class="form-group flex-1">
-              <label class="form-label">Display Name</label>
+              <label class="form-label">Display Name <span style="font-weight:normal;color:var(--color-text-muted)">(customer name)</span></label>
               <input type="text" class="form-input form-input-compact" id="aosDisplayName"
-                     placeholder="e.g. OurVolaris">
+                     placeholder="e.g. Fara"
+                     title="A friendly name for the customer, usually their Prefix in Settings → Customers. Used to name the app profile.">
             </div>
             <div class="form-group flex-1">
-              <label class="form-label">Search Code</label>
+              <label class="form-label">Search Code <span style="font-weight:normal;color:var(--color-text-muted)">(target tenant)</span></label>
               <input type="text" class="form-input form-input-compact" id="aosSearchCode"
-                     placeholder="e.g. ourvolaris">
+                     placeholder="e.g. mbufara"
+                     title="The TARGET tenant's .onmicrosoft.com name without the suffix (mbufara for mbufara.onmicrosoft.com), the same as the customer's Domain in Settings → Customers. Not the source tenant.">
             </div>
           </div>
+          <p class="form-help" style="margin:-4px 0 8px;">Search Code = the target tenant's <code>.onmicrosoft.com</code> name without the suffix,
+            e.g. <code>mbufara</code> for <code>mbufara.onmicrosoft.com</code>.</p>
 
           <div class="form-group">
             <label class="form-label">App Profile Name</label>
             <input type="text" class="form-input form-input-compact" id="aosProfileName"
-                   placeholder="e.g. OurVolaris App">
+                   placeholder="e.g. Fara App"
+                   title="Name of the AOS app profile created for the target tenant. Defaults to Display Name + ' App'.">
           </div>
 
           <div class="form-actions" style="margin-top:12px;">
@@ -701,7 +721,8 @@
               <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-accent);color:#fff;font-size:11px;font-weight:700;flex-shrink:0;">3</span>
               Create App Profile &amp; Grant Consent
             </h3>
-            <p class="form-help" style="margin-bottom:10px;">Browser automation creates the app profile and walks through the consent flows. Approve any prompts that appear.</p>
+            <p class="form-help" style="margin-bottom:10px;">Browser automation connects the <strong>target tenant</strong> to AOS, creates its app profile and starts the consent flows.
+              When a Microsoft sign-in or consent window appears, sign in as the <strong>target tenant admin from Step 1</strong> and approve it.</p>
             <button type="button" class="btn btn-primary btn-large" id="aosRunSetupBtn">
               🚀 Create App Profile &amp; Grant Consent
             </button>

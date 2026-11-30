@@ -3107,7 +3107,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (aosAddExchangeAdminBtn) {
     aosAddExchangeAdminBtn.addEventListener('click', async () => {
       const upn = (document.getElementById('aosExchangeAdminUpn') || {}).value?.trim();
-      if (!upn) { alert('Enter the UPN of the account to assign the Exchange Administrator role to.'); return; }
+      if (!upn) { alert('Enter the UPN of the TARGET tenant admin account to assign the Exchange Administrator role to (e.g. itvolaris@mbufara.onmicrosoft.com).'); return; }
 
       const logDiv = document.getElementById('aosExchangeAdminLog');
       const logPre = document.getElementById('aosExchangeAdminLogPre');
@@ -3166,14 +3166,14 @@ document.addEventListener('DOMContentLoaded', () => {
     aosSignInBtn.addEventListener('click', async () => {
       const { displayName, searchCode, profileName } = aosGetFields();
       if (!displayName || !searchCode) {
-        showAosStatus('Enter Display Name and Search Code first.', 'warning');
+        showAosStatus('Enter the target tenant Display Name and Search Code first.', 'warning');
         return;
       }
       aosSignInBtn.disabled = true;
       aosSignInBtn.textContent = 'Signing in...';
       if (aosLog)    { aosLog.style.display = 'block'; }
       if (aosLogPre) { aosLogPre.textContent = ''; }
-      showAosStatus('Opening browser for AOS sign-in...', 'info');
+      showAosStatus('Opening browser - sign in to AvePoint (AOS) with your own AvePoint account, not a customer tenant account...', 'info');
       appendAosLog('Starting sign-in...\n\n');
       window.electronAPI.onPsOutput((data) => appendAosLog(data));
       try {
@@ -3202,14 +3202,14 @@ document.addEventListener('DOMContentLoaded', () => {
     aosRunSetupBtn.addEventListener('click', async () => {
       const { displayName, searchCode, profileName } = aosGetFields();
       if (!displayName || !searchCode || !profileName) {
-        showAosStatus('Please fill in all three fields before running setup.', 'warning');
+        showAosStatus('Fill in all three target tenant fields (Step 2) before running setup.', 'warning');
         return;
       }
       aosRunSetupBtn.disabled = true;
       aosRunSetupBtn.textContent = 'Running...';
       if (aosLog)    { aosLog.style.display = 'block'; }
       if (aosLogPre) { aosLogPre.textContent = ''; }
-      showAosStatus('Browser automation running — approve any consent prompts that appear.', 'info');
+      showAosStatus('Browser automation running - sign in / approve any consent prompts as the TARGET tenant admin from Step 1.', 'info');
       appendAosLog('Starting app profile setup...\n\n');
       window.electronAPI.onPsOutput((data) => appendAosLog(data));
       try {

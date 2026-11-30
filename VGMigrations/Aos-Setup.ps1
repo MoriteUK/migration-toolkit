@@ -42,10 +42,10 @@ $task = [pscustomobject]@{
 Write-Host "AOS App Profile Setup" -ForegroundColor Cyan
 Write-Host "═══════════════════════════════════════" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "Tenant      : $($cfg.TenantName) ($($cfg.TenantSearch))" -ForegroundColor Gray
+Write-Host "Target tenant: $($cfg.TenantName) ($($cfg.TenantSearch))" -ForegroundColor Gray
 Write-Host "App Profile : $appProfileName" -ForegroundColor Gray
 Write-Host ""
-Write-Host "Browser automation will run. Approve any consent prompts that appear." -ForegroundColor Yellow
+Write-Host "Browser automation will run. Sign in / approve any Microsoft consent prompts as the TARGET tenant admin (Step 1)." -ForegroundColor Yellow
 Write-Host ""
 
 $task | ConvertTo-Json -Compress |

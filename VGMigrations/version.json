@@ -1,7 +1,16 @@
 {
-  "version": "2.9.251",
+  "version": "2.9.252",
   "releaseDate": "2026-11-30",
   "changelog": [
+    {
+      "version": "2.9.252",
+      "date": "2026-11-30",
+      "changes": [
+        "AOS Setup screen: notes and help tips now say which tenant each step is for. A banner explains the whole page is for the TARGET (destination) tenant, never the source, and lists the three sign-ins: Step 1 as a target tenant Global Admin, Step 2 with your own AvePoint account, Step 3 consent prompts as the target tenant admin",
+        "AOS Setup fields relabelled with target-tenant examples (Fara / mbufara / itvolaris@mbufara.onmicrosoft.com) and hover tips; Search Code explained as the target tenant's .onmicrosoft.com name, same as the customer's Domain in Settings > Customers",
+        "Matching wording in the AOS Setup status messages and in the Add-ExchangeAdmin / Aos-SignIn / Aos-Setup script prompts"
+      ]
+    },
     {
       "version": "2.9.251",
       "date": "2026-11-30",
