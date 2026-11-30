@@ -1,7 +1,16 @@
 {
-  "version": "2.9.253",
+  "version": "2.9.254",
   "releaseDate": "2026-11-30",
   "changelog": [
+    {
+      "version": "2.9.254",
+      "date": "2026-11-30",
+      "changes": [
+        "Fixed: creating destination connections in the AOS portal failed for every workload except Teams Chat ('locator.waitFor: Timeout 5000ms exceeded'). AvePoint replaced the Legacy / Modern authentication choice with 'Delegated app authentication' / 'Service account authentication'; the connector now picks Delegated app authentication (the old Modern equivalent) and still accepts the old label",
+        "Fixed: Create Projects used a connection of the wrong type when the right one was missing (e.g. the Teams Chat connection for Exchange), which FLY rejects with 'Source and destination platforms are not matched'. It now only uses a connection of the workload's own type and says clearly when it is missing",
+        "Missing connections are now created whenever the workload's own connection is missing, not only when the customer has no connections at all, so re-running after a partial failure fills in the gaps (existing connections are skipped)"
+      ]
+    },
     {
       "version": "2.9.253",
       "date": "2026-11-30",

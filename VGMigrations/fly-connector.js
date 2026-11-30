@@ -440,6 +440,21 @@ async function pickFirstNonNoneOption(page) {
   return '';
 }
 
+// Click the first of several possible option labels that is showing in an
+// open dropdown. Returns the label clicked, or '' if none of them is present
+// (never throws - lets the caller report which form change broke it).
+async function pickFirstAvailableOption(page, needles) {
+  for (const needle of needles) {
+    const re = new RegExp(escapeRegex(needle), 'i');
+    const opt = page.locator('[role="option"], .fui-Option, li').filter({ hasText: re }).first();
+    if (await opt.isVisible({ timeout: 1_500 }).catch(() => false)) {
+      await opt.click();
+      return needle;
+    }
+  }
+  return '';
+}
+
 async function pickDropdownOptionContaining(page, needle) {  // Match option by title attribute (exact), then by visible text (substring).
   // Fluent UI v9 uses .fui-Option with role="option" and a title attribute.
   const escaped = needle.replace(/"/g, '\\"');
@@ -580,8 +595,18 @@ async function createOneConnection(page, task) {
     await authDropdown.waitFor({ state: 'visible', timeout: 10_000 });
     await authDropdown.click();
     await page.waitForTimeout(300);
-    logStep(`${task.id} pick "Modern authentication"`);
-    await pickDropdownOptionContaining(page, 'Modern authentication');
+    // AOS (Nov 2026) replaced Legacy / Modern authentication with
+    // "Delegated app authentication" / "Service account authentication".
+    // Delegated app is the equivalent of the old Modern choice: it is what
+    // brings up the delegated app profile field below. Try the new label
+    // first, then the old one, so either AOS version works.
+    const authChoice = await pickFirstAvailableOption(page,
+      ['Delegated app authentication', 'Modern authentication']);
+    if (!authChoice) {
+      throw new Error('Authentication dropdown has neither "Delegated app authentication" nor ' +
+                      '"Modern authentication" - the AOS form has changed again; see the screenshot');
+    }
+    logStep(`${task.id} picked "${authChoice}"`);
     await page.waitForTimeout(600); // wait for auth menu to close + downstream list to refresh
   } else {
     logStep(`${task.id} Service account authentication field not present - skipping`);
@@ -592,13 +617,20 @@ async function createOneConnection(page, task) {
   // that use delegated app auth exclusively, e.g. Teams Chat Destination).
   // Guard with a visibility check instead of a hard waitFor so a further AOS
   // relabel/relayout logs a clear skip instead of crashing the whole task.
-  const delegatedLabel = page.locator(
-    'xpath=//label[starts-with(normalize-space(.), "Microsoft delegated app profile")]'
-  ).first();
+  // Label is "Microsoft delegated app profile" on older AOS forms; accept a
+  // plain "Delegated app profile" too in case the Nov 2026 relabel reached it.
+  const delegatedLabelXpath = 'xpath=//label[' +
+    'starts-with(normalize-space(.), "Microsoft delegated app profile") or ' +
+    'starts-with(normalize-space(.), "Delegated app profile")' +
+    ']';
+  const delegatedLabel = page.locator(delegatedLabelXpath).first();
   let selectedDelegatedProfile = '';
   if (await delegatedLabel.isVisible({ timeout: 5_000 }).catch(() => false)) {
     logStep(`${task.id} open Microsoft delegated app profile dropdown`);
-    await openDropdownAfterLabel(page, 'Microsoft delegated app profile');
+    const delegatedDropdown = page.locator(`${delegatedLabelXpath}/following::*[@role="combobox"][1]`).first();
+    await delegatedDropdown.waitFor({ state: 'visible', timeout: 10_000 });
+    await delegatedDropdown.click();
+    await page.waitForTimeout(300);
     selectedDelegatedProfile = await pickFirstNonNoneOption(page);
     logStep(`${task.id} Delegated app profile selected: "${selectedDelegatedProfile}"`);
   } else {

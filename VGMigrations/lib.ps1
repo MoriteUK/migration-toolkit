@@ -525,11 +525,15 @@ function Find-FlyDestinationConnection {
 
     $connList = Get-ConnList
 
-    # Check if any connections exist for this customer prefix
-    $existing = $connList | Where-Object { $_.name -and $_.name.ToLower() -like "$prefixLower*" }
+    # Does this customer already have a connection of THIS workload's type? (A connection of another
+    # type is no use: Fly rejects it with "Source and destination platforms are not matched".)
+    $existing = $connList | Where-Object {
+        $_.name -and $_.name.ToLower() -like "$prefixLower*" -and $_.connectionType -eq $expectedType
+    }
 
     if (-not $existing -and $CustomerDomain) {
-        Write-Host "No connections found for '$prefix' — creating via AOS portal..." -ForegroundColor Yellow
+        # The connector skips connections that already exist, so this only fills in the missing ones
+        Write-Host "No $Workload connection found for '$prefix' — creating missing connections via AOS portal..." -ForegroundColor Yellow
         $ok = Invoke-FlyConnectorCreate -TenantName $prefix -TenantSearch $CustomerDomain
         if ($ok) {
             Write-Host "Connections created — re-querying..." -ForegroundColor Cyan
@@ -538,27 +542,22 @@ function Find-FlyDestinationConnection {
         }
     }
 
-    # Best match: name starts with prefix AND correct workload type
+    # Name starts with the prefix AND the connection is this workload's type. No fallback to another
+    # type: e.g. a Teams Chat connection used for Exchange fails with "platforms are not matched".
     $conn = $connList | Where-Object {
         $_.name -and $_.name.ToLower() -like "$prefixLower*" -and $_.connectionType -eq $expectedType
     } | Select-Object -First 1
 
-    # Fallback: any connection whose name starts with the customer prefix
     if (-not $conn) {
-        $conn = $connList | Where-Object {
-            $_.name -and $_.name.ToLower() -like "$prefixLower*"
-        } | Select-Object -First 1
-    }
-
-    if (-not $conn) {
-        $available = ($connList | Where-Object { $_.name } |
+        $available = ($connList | Where-Object { $_.name -and $_.name.ToLower() -like "$prefixLower*" } |
                       Select-Object -ExpandProperty name | Sort-Object -Unique) -join "`n  "
+        if (-not $available) { $available = '(none)' }
         $hint = if ($CustomerDomain) {
-            "The connector ran but the connection may not have been created successfully. Check the connector logs."
+            "The connector ran but the $Workload connection was not created. Check the connector log (path above), fix the cause, then run again: existing connections are skipped."
         } else {
             "Add the customer domain in Settings → Customer, then retry."
         }
-        throw "No destination connection found for '$prefix' ($Workload).`n$hint`n`nAvailable connections:`n  $available"
+        throw "No $Workload destination connection found for '$prefix'.`n$hint`n`n'$prefix' connections in Fly:`n  $available"
     }
 
     Write-Host "Using connection: $($conn.name)" -ForegroundColor Green
