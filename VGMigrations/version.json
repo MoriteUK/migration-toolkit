@@ -1,7 +1,15 @@
 {
-  "version": "2.9.254",
+  "version": "2.9.255",
   "releaseDate": "2026-11-30",
   "changelog": [
+    {
+      "version": "2.9.255",
+      "date": "2026-11-30",
+      "changes": [
+        "Fixed: Tenant Baseline Step 11 failed with '\"CA DE GB IE US\" is not a valid two letter country code', so no Conditional Access policies or named locations were created. PowerShell variable names ignore case: the ticked countries list was stored in the -TrustedCountries [string] parameter, which joined it into one string. Step 11 now keeps the list in its own variable",
+        "Tenant Baseline Step 13 applies the 'Prevent Add-ins' role assignment policy and mailbox audit logging one mailbox at a time. A mailbox Exchange refuses (e.g. it still has an address on a domain that is not accepted in the tenant) is named in the log as a warning, and the step reports Partial instead of Success"
+      ]
+    },
     {
       "version": "2.9.254",
       "date": "2026-11-30",
