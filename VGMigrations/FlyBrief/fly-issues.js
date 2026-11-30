@@ -177,6 +177,7 @@ async function main() {
     used[ar.workload] = (used[ar.workload] || 0) + 1;
     A.id = used[ar.workload] > 1 ? ar.workload + used[ar.workload] : ar.workload;
     if (ar.live && ar.live.project) A.title += ' (' + ar.live.project + ')';
+    if (ar.note) { A.source += ' · ' + ar.note; A.warn = 'This area\'s FLY report is ' + ar.note + '. Download the fresh report from the FLY portal Download Center and regenerate for current figures.'; }
     areas.push(finish(A));
     console.log(`[${ar.workload}] ${A.counts.Error.toLocaleString()} errors, ${A.counts.Warning.toLocaleString()} warnings, ${A.counts.Security.toLocaleString()} security, ${A.counts.Info.toLocaleString()} info in ${A.groups.length} issue types` + (A.capped ? ` (${A.capped.toLocaleString()} items beyond the per-type cap not listed)` : ''));
   }

@@ -555,7 +555,8 @@ function registerIPCHandlers() {
     const { customerPrefix, clientName, internalDomains, outputPath, generatePdf = true, autoOpen = false } = options;
     // mode 'tech' = Reports → Fly TechTeam Report: interactive drill-down HTML only (no PDF), opened when done.
     // exportFolder (optional, tech mode) = downloaded FLY reports for item-level detail.
-    const tech = options.mode === 'tech', exportFolder = tech ? (options.exportFolder || '') : '';
+    // exportFolder = the customer's folder of FLY reports downloaded from the portal (both reports use it when given)
+    const tech = options.mode === 'tech', exportFolder = options.exportFolder || '';
     if (!customerPrefix) return { success: false, error: 'No customer selected.' };
     if (exportFolder && !fs.existsSync(exportFolder)) return { success: false, error: `Reports folder not found: ${exportFolder}` };
 
@@ -567,10 +568,11 @@ function registerIPCHandlers() {
     const safe = (s) => s.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '');
     const outputRoot = tech
       ? (outputPath || (exportFolder ? path.join(exportFolder, 'TechTeam Report') : path.join(LOGS_DIR, 'FlyBriefs', safe(customerPrefix), 'TechTeam Report')))
-      : (outputPath || path.join(LOGS_DIR, 'FlyBriefs'));
+      : (outputPath || (exportFolder ? path.join(exportFolder, 'Executive Brief') : path.join(LOGS_DIR, 'FlyBriefs')));
     // Briefs: every "{Prefix} - {Workload}" project. TechTeam: downloaded reports (item level) + live status for the rest.
     const args = [customerPrefix, '-OutputRoot', outputRoot, '-ResultPath', resultPath];
-    if (tech) { args.push('-TechReport'); if (exportFolder) args.push('-ExportFolder', exportFolder); }
+    if (tech) args.push('-TechReport');
+    if (exportFolder) args.push('-ExportFolder', exportFolder);
     if (clientName) args.push('-ClientName', clientName);
     if (internalDomains) args.push('-InternalDomains', internalDomains);
     if (!generatePdf) args.push('-NoPdf');
@@ -628,8 +630,10 @@ function registerIPCHandlers() {
       const first = ok.find(b => b.pdfPath) || ok[0];
       await shell.openPath(first.pdfPath || first.htmlPath);
     }
-    const outputFolder = tech ? outputRoot : path.join(outputRoot, safe(clientName || customerPrefix));
-    return { success: true, code, briefs, outputFolder };
+    const outputFolder = (tech || exportFolder) ? outputRoot : path.join(outputRoot, safe(clientName || customerPrefix));
+    // missing / stale FLY reports the script asked FLY to re-run, with what to download
+    const actions = [].concat(...briefs.map(b => Array.isArray(b.actions) ? b.actions : (b.actions ? [b.actions] : [])));
+    return { success: true, code, briefs, outputFolder, actions };
   });
 
   // Open a file or folder with its default handler (brief PDF / output folder)

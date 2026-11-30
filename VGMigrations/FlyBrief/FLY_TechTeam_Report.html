@@ -168,6 +168,7 @@ var DATA = /*__DATA__*/null;
     h += '<div class="cards">' + SEVS.map(function (s) { return '<div class="card"><b>' + n0(S.c[s]) + '</b><span>open ' + s + ' – ' + SEV_HELP[s] + '</span></div>'; }).join('') +
       '<div class="card"><b>' + n0(S.marked) + '</b><span>fixed or ignored</span></div>' +
       '<div class="card"><b>' + n0(openMappings(A)) + ' / ' + n0(A.mappings.length) + '</b><span>mappings not finished cleanly</span></div></div>';
+    if (A.warn) h += '<div class="note"><b>Stale data.</b> ' + esc(A.warn) + '</div>';
     if (A.capped) h += '<div class="note">' + n0(A.capped) + ' items are not listed individually because their issue type has more than the per-type limit. The counts include them (and follow the issue type\'s Fixed / Ignored mark); FLY\'s report has the full list.</div>';
     h += '<div class="tabs">' + [['types', 'Issue types (' + A.groups.length + ')'], ['users', 'Users & sites (' + A.owners.filter(function (o) { return o.n; }).length + ')'], ['mappings', 'Mappings (' + A.mappings.length + ')'], ['items', 'All items']]
       .map(function (t) { return '<a href="#/a/' + A.id + '/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</div>';

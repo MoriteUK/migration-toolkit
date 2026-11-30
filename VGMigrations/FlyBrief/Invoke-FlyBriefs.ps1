@@ -224,6 +224,75 @@ function Get-ExportReports([string]$Folder, [string]$ExcludeUnder) {
   , @($reports.Values)
 }
 
+# Age in days of a downloaded report, from the export time in its file name (yyyyMMddHHmmss), else the file date
+function Get-ReportAgeDays([string]$Path) {
+  if ((Split-Path $Path -Leaf) -match '_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})') {
+    $d = [datetime]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5], [int]$Matches[6])
+  } else { $d = (Get-Item $Path).LastWriteTime }
+  [math]::Floor(((Get-Date) - $d).TotalDays)
+}
+
+# Missing or stale (> $MaxAgeDays) reports: ask FLY to re-run them so a fresh copy can be downloaded.
+# FLY's API can start report jobs but returns no download link (Fly.Client issue #16), so the finished
+# report has to be downloaded from the FLY portal's Download Center. Requests are remembered per customer in
+# %APPDATA%FlyMigrationly-report-requests<customer>.json (shared by the Executive Brief and TechTeam
+# report, whichever folder they use) so each run checks the earlier job instead of starting another.
+# Returns @{ actions = [string[]]; stale = @{ workload = ageDays } }. Requires a FLY connection.
+$MaxAgeDays = 7
+function Update-FlyReportRequests([string]$Company, [string]$StateFolder, $Reports, [string]$DownloadTo) {
+  $actions = [System.Collections.Generic.List[string]]::new(); $stale = @{}
+  $stateDir = Join-Path $env:APPDATA 'FlyMigrationly-report-requests'
+  New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+  $stateFile = Join-Path $stateDir ((& $safeName $Company) + '.json')
+  $state = @{}
+  if (Test-Path $stateFile) { try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $state[$_.Name] = $_.Value } } catch {} }
+  $mod = Get-Module Fly.Client
+  $settings = [pscustomobject]@{
+    includeMappingSummary = $true; includeDetails = $true; reportFileType = 'CSV'; isSelectAll = $true; mappingIds = @()
+    timeZone = $(if ($cfg.TzOffset) { [int]$cfg.TzOffset } else { 0 })
+    reportItemStatus = @($cfg.Include -replace 'ErrorObjects', 'FailedObjects')
+  }
+  $projects = @(Get-AllFlyProjects | Where-Object {
+      $platformArea[[int]$_.sourcePlatform] -and ($_.name -like "$Company - *" -or ($_.name -split '\s+-\s+', 2)[0].Trim() -eq $Company) } | Sort-Object name)
+  foreach ($fp in $projects) {
+    $wl = $platformArea[[int]$fp.sourcePlatform]
+    if ($null -ne $fp.mappingTotalCount -and [int]$fp.mappingTotalCount -eq 0) { continue }   # nothing mapped - no report to run
+    $local =@($Reports | Where-Object workload -eq $wl | ForEach-Object { [pscustomobject]@{ path = $_.path; age = Get-ReportAgeDays $_.path } } | Sort-Object age) | Select-Object -First 1
+    if ($local -and $local.age -le $MaxAgeDays) { continue }          # fresh download - nothing to do
+    if ($local) { $stale[$wl] = $local.age }
+    $why = if ($local) { "the downloaded $wl report is $($local.age) days old (older than $MaxAgeDays)" } else { "no $wl report has been downloaded" }
+    $prev = $state[$fp.name]
+    $prevAge = if ($prev -and $prev.requested) { ((Get-Date) - [datetime]$prev.requested).TotalDays } else { 999 }
+    if ($prev -and $prev.jobId -and $prevAge -le $MaxAgeDays) {
+      try {
+        $job = & $mod { param($j) (Get-FlyReportJobs -RequestBody @($j)).data[0] } $prev.jobId
+        $st = [int]$job.status
+        if ($st -in 2, 3 -and -not $job.isReportFileExpired) {
+          $actions.Add("[$($fp.name)] $why. A fresh report is READY in the FLY portal Download Center as '$($job.jobName)' (requested $(([datetime]$prev.requested).ToString('dd MMM HH:mm'))). Download it into $DownloadTo and regenerate."); continue
+        } elseif ($st -in 0, 1, 6) {
+          $actions.Add("[$($fp.name)] $why. FLY is still building the fresh report '$($job.jobName)' (requested $(([datetime]$prev.requested).ToString('dd MMM HH:mm'))). When it finishes, download it from the FLY portal Download Center into $DownloadTo and regenerate."); continue
+        }
+      } catch { Write-Warning "[$($fp.name)] could not check report job $($prev.jobId): $($_.Exception.Message)" }
+    }
+    try {
+      $cmd = "Start-Fly$($wl)ReportJob"
+      $jobId = & $mod { param($c, $p, $s) & $c -ProjectId $p -GenerateReportSettingsModel $s } $cmd $fp.id $settings
+      $jobName = try { (& $mod { param($j) (Get-FlyReportJobs -RequestBody @($j)).data[0] } $jobId).jobName } catch { '' }
+      $state[$fp.name] = [pscustomobject]@{ jobId = "$jobId"; jobName = $jobName; requested = (Get-Date).ToString('o'); workload = $wl }
+      $actions.Add("[$($fp.name)] $why. Requested a fresh report in FLY: '$jobName'. When it finishes (usually a few minutes), download it from the FLY portal Download Center into $DownloadTo and regenerate.")
+    } catch { $actions.Add("[$($fp.name)] $why, and requesting a fresh report from FLY failed: $($_.Exception.Message)") }
+  }
+  $state | ConvertTo-Json -Depth 4 | Set-Content $stateFile -Encoding UTF8
+  @{ actions = $actions; stale = $stale }
+}
+
+function Write-ReportActions($Actions) {
+  if (-not $Actions -or -not $Actions.Count) { return }
+  Write-Host ''
+  Write-Host "ACTION NEEDED - FLY reports to download ($($Actions.Count)):" -ForegroundColor Yellow
+  $Actions | ForEach-Object { Write-Host "  ! $_" -ForegroundColor Yellow }
+}
+
 function Get-FlyLiveSummary([string]$ProjectId, [string]$Workload) {
   $maps = Get-FlyLiveMappings $ProjectId
 
@@ -322,15 +391,31 @@ if ($TechReport) {
             else { Join-Path (Join-Path $cfg.OutputRoot (& $safeName $client)) 'TechTeam Report' }
   New-Item -ItemType Directory -Force -Path $outDir | Out-Null
   $areas = [System.Collections.Generic.List[object]]::new()
+  $reportList = @()
   if ($ExportFolder) {
     if (-not (Test-Path $ExportFolder -PathType Container)) { throw "Export folder not found: $ExportFolder" }
-    foreach ($r in (Get-ExportReports (Resolve-Path $ExportFolder).Path $outDir)) {
-      if ($r.workload) { $areas.Add([pscustomobject]@{ workload = $r.workload; report = $r.path }); Write-Host "[$($r.workload)] downloaded report: $(Split-Path $r.path -Leaf)" }
-    }
+    $reportList = Get-ExportReports (Resolve-Path $ExportFolder).Path $outDir   # assign first: piping the function passes the whole list as one object
+    $reportList = @($reportList | Where-Object workload)
   }
+  $fresh = @{ actions = @(); stale = @{} }
   if ($Company) {
     try {
       Connect-FlyFromConfig
+      # missing or > 7-day-old reports: ask FLY to re-run them and say what to download
+      try {
+        $fresh = Update-FlyReportRequests $Company $(if ($ExportFolder) { (Resolve-Path $ExportFolder).Path } else { $outDir }) $reportList `
+                   $(if ($ExportFolder) { (Resolve-Path $ExportFolder).Path } else { 'this customer''s reports folder (set it on the TechTeam screen)' })
+      } catch { Write-Warning "Could not check / request fresh FLY reports: $($_.Exception.Message)" }
+    } catch { Write-Warning "Could not connect to FLY: $($_.Exception.Message)" }
+  }
+  foreach ($r in $reportList) {
+    $age = Get-ReportAgeDays $r.path
+    $note = if ($age -gt $MaxAgeDays) { "$age days old - stale$(if ($Company) { ', a fresh report has been requested in FLY' } else { '; re-run it in FLY' })" } else { '' }
+    $areas.Add([pscustomobject]@{ workload = $r.workload; report = $r.path; note = $note })
+    Write-Host "[$($r.workload)] downloaded report: $(Split-Path $r.path -Leaf) ($age day$(if ($age -ne 1) { 's' }) old$(if ($note) { ' - STALE' }))"
+  }
+  if ($Company) {
+    try {
       $covered = @($areas | ForEach-Object workload)
       $projects = @(Get-AllFlyProjects | Where-Object {
           $area = $platformArea[[int]$_.sourcePlatform]
@@ -354,7 +439,7 @@ if ($TechReport) {
 
   $manifest = Join-Path ([IO.Path]::GetTempPath()) ("fly-tech-" + [guid]::NewGuid().ToString('N') + '.json')
   [pscustomobject]@{ client = $client; areas = $areas } | ConvertTo-Json -Depth 8 -Compress | Set-Content $manifest -Encoding UTF8
-  $row = [ordered]@{ project = "$client - TechTeam report"; client = $client; workload = 'TechTeam'; status = ''; source = "$($areas.Count) areas"; folder = $outDir; htmlPath = $null; pdfPath = $null; summaryPath = $null }
+  $row = [ordered]@{ project = "$client - TechTeam report"; client = $client; workload = 'TechTeam'; status = ''; source = "$($areas.Count) areas"; folder = $outDir; htmlPath = $null; pdfPath = $null; summaryPath = $null; actions = @($fresh.actions) }
   try {
     $lines = @(& node (Join-Path $PSScriptRoot 'fly-issues.js') --manifest $manifest --out $outDir 2>&1 | ForEach-Object { "$_" })
     $lines | Where-Object { $_ -notmatch '^TECH HTML:' } | ForEach-Object { Write-Host $_ }
@@ -366,6 +451,7 @@ if ($TechReport) {
     Write-Warning $_.Exception.Message
     $row.status = 'Failed: ' + $_.Exception.Message
   } finally { Remove-Item $manifest -ErrorAction SilentlyContinue }
+  Write-ReportActions $fresh.actions
   Save-Results @([pscustomobject]$row)
   return
 }
@@ -384,11 +470,19 @@ if ($ExportFolder) {
   $reportList = Get-ExportReports $ExportFolder $outDir
   if (-not $reportList.Count -and -not $Company) { Save-Results @(); throw "No *Mappings.csv found under $ExportFolder. Download each project's migration report (CSV) from the FLY portal's Download Center and unzip it there." }
 
+  # missing or > 7-day-old reports: ask FLY to re-run them and say what to download
+  $fresh = @{ actions = @(); stale = @{} }
+  if ($Company) {
+    try { Connect-FlyFromConfig; $fresh = Update-FlyReportRequests $Company $ExportFolder @($reportList | Where-Object workload) $ExportFolder }
+    catch { Write-Warning "Could not check / request fresh FLY reports: $($_.Exception.Message)" }
+  }
+
   $results = @()
   foreach ($r in ($reportList | Sort-Object { $i = $areaOrder.IndexOf($_.workload); if ($i -lt 0) { 99 } else { $i } })) {
-    $row = [ordered]@{ project = "$client - $(if ($r.workload) { $r.workload } else { 'export' })"; client = $client; workload = $r.workload; status = ''; source = 'FLY report (downloaded)'; folder = $null; htmlPath = $null; pdfPath = $null; summaryPath = $null }
+    $age = Get-ReportAgeDays $r.path
+    $row = [ordered]@{ project = "$client - $(if ($r.workload) { $r.workload } else { 'export' })"; client = $client; workload = $r.workload; status = ''; source = "FLY report (downloaded, $age day$(if ($age -ne 1) { 's' }) old$(if ($age -gt $MaxAgeDays) { ' - STALE' }))"; folder = $null; htmlPath = $null; pdfPath = $null; summaryPath = $null }
     try {
-      Write-Host "[$($row.project)] building brief from $(Split-Path $r.path -Leaf)"
+      Write-Host "[$($row.project)] building brief from $(Split-Path $r.path -Leaf) ($age day$(if ($age -ne 1) { 's' }) old$(if ($age -gt $MaxAgeDays) { ' - STALE, fresh report requested' }))"
       Invoke-AreaBrief $row @('--report', $r.path) $outDir
     } catch {
       Write-Warning "[$($row.project)] $($_.Exception.Message)"
@@ -430,10 +524,11 @@ if ($ExportFolder) {
   }
 
   $pack = New-FlyBriefPack $results $client $outDir
-  if ($pack) { $results = @($pack) + $results }
+  if ($pack) { $pack | Add-Member -NotePropertyName actions -NotePropertyValue @($fresh.actions) -Force; $results = @($pack) + $results }
   Save-Results $results
   $results | Format-Table project, status, source -AutoSize -Wrap | Out-Host
   if ($pack -and $pack.pdfPath) { Write-Host "All-areas executive brief: $($pack.pdfPath)" -ForegroundColor Green }
+  Write-ReportActions $fresh.actions
   return
 }
 
@@ -453,6 +548,13 @@ if ($ListOnly) {
 }
 
 Write-Host "$($work.Count) project(s) to process: $(($work.project | Sort-Object) -join ', ')"
+# Nothing is downloaded in this mode: ask FLY to (re-)run any report that has not been requested in the last
+# 7 days, so a fresh copy is ready in the FLY portal Download Center for the full-detail reports.
+$fresh = @{ actions = @(); stale = @{} }
+if ($Company -and -not $SkipExport) {
+  try { $fresh = Update-FlyReportRequests $Company (Join-Path $cfg.OutputRoot (& $safeName $(if ($ClientName) { $ClientName } else { $Company }))) @() 'this customer''s reports folder (the one used on the TechTeam screen)' }
+  catch { Write-Warning "Could not check / request fresh FLY reports: $($_.Exception.Message)" }
+}
 $results = @()
 foreach ($p in $work) {
   $client = if ($ClientName) { $ClientName } else { $p.client }
@@ -523,7 +625,8 @@ if ($needFly) { try { Disconnect-Fly | Out-Null } catch {} }
 $clients = @($results | Where-Object status -eq 'OK' | ForEach-Object client | Sort-Object -Unique)
 if ($clients.Count -eq 1) {
   $pack = New-FlyBriefPack $results $clients[0] (Join-Path $cfg.OutputRoot (& $safeName $clients[0]))
-  if ($pack) { $results = @($pack) + $results; if ($pack.pdfPath) { Write-Host "All-areas executive brief: $($pack.pdfPath)" -ForegroundColor Green } }
+  if ($pack) { $pack | Add-Member -NotePropertyName actions -NotePropertyValue @($fresh.actions) -Force; $results = @($pack) + $results; if ($pack.pdfPath) { Write-Host "All-areas executive brief: $($pack.pdfPath)" -ForegroundColor Green } }
 }
 Save-Results $results
 $results | Format-Table project, status, source -AutoSize -Wrap | Out-Host
+Write-ReportActions $fresh.actions

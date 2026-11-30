@@ -107,6 +107,25 @@ async function ensureCurrentBuild() {
 }
 document.addEventListener('DOMContentLoaded', () => { ensureCurrentBuild(); });
 
+// Each customer's folder of FLY reports downloaded from the portal. Set on the TechTeam screen and reused
+// by the Executive Brief so both reports use the same full-detail downloads.
+const flyReportsFolderKey = (prefix) => 'flyReportsFolder:' + String(prefix || '').trim().toLowerCase();
+const getFlyReportsFolder = (prefix) => (prefix ? localStorage.getItem(flyReportsFolderKey(prefix)) || '' : '');
+function setFlyReportsFolder(prefix, folder) { if (!prefix) return; if (folder) localStorage.setItem(flyReportsFolderKey(prefix), folder); else localStorage.removeItem(flyReportsFolderKey(prefix)); }
+
+// "Action needed" box: missing / stale (> 7 days) FLY reports the script asked FLY to re-run, and what to download
+function showFlyReportActions(afterEl, actions, id) {
+  const old = document.getElementById(id); if (old) old.remove();
+  if (!actions || !actions.length || !afterEl) return;
+  const box = document.createElement('div');
+  box.id = id;
+  box.style.cssText = 'margin:12px 0;padding:12px 14px;border-radius:6px;background:#fbf0d9;border:1px solid #efd39c;color:#5c3d00;font-size:13px;line-height:1.5';
+  box.innerHTML = '<b>Action needed - FLY reports to download (' + actions.length + ')</b><ul style="margin:6px 0 0 18px;padding:0">' +
+    actions.map(a => '<li>' + String(a).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) + '</li>').join('') + '</ul>' +
+    '<div style="margin-top:6px;opacity:.8">Reports older than 7 days are re-run in FLY automatically. Download the fresh ones from the FLY portal Download Center, unzip them into the folder above, and generate again.</div>';
+  afterEl.parentNode.insertBefore(box, afterEl.nextSibling);
+}
+
 async function runStreamingScript(scriptName, args) {
   const stopBtn = document.getElementById('globalStopBtn');
   if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = '■ Stop Script'; stopBtn.style.display = 'inline-flex'; }
@@ -390,6 +409,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function selectCustomer(prefix) {
       input.value = prefix;
       closePanel();
+      input.dispatchEvent(new Event('change'));   // lets the reports-folder note update
     }
 
     function renderItems(filter) {
@@ -4670,6 +4690,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const options = {
         customerPrefix,
         outputPath: document.getElementById('flyBriefOutputPath').value.trim(),
+        exportFolder: getFlyReportsFolder(customerPrefix),   // downloaded reports, if a folder was set on the TechTeam screen
         generatePdf: document.getElementById('flyBriefGeneratePdf').checked,
         autoOpen: document.getElementById('flyBriefAutoOpen').checked
       };
@@ -4678,7 +4699,8 @@ document.addEventListener('DOMContentLoaded', () => {
       flyBriefPreview.classList.add('hidden');
       downloadFlyBriefBtn.classList.add('hidden');
       openFlyBriefBtn.classList.add('hidden');
-      flyBriefLogOutput.textContent = `Connecting to AvePoint FLY for "${customerPrefix}"...\n\n`;
+      flyBriefLogOutput.textContent = `Connecting to AvePoint FLY for "${customerPrefix}"...${options.exportFolder ? '\nUsing downloaded FLY reports from ' + options.exportFolder : ''}\n\n`;
+      showFlyReportActions(flyBriefLog, [], 'flyBriefActions');
       generateFlyBriefBtn.disabled = true;
       generateFlyBriefBtn.textContent = 'Processing...';
 
@@ -4705,6 +4727,7 @@ document.addEventListener('DOMContentLoaded', () => {
           flyBriefLogOutput.textContent += `\n❌ ${result.error}\n`;
         }
         failed.forEach(b => { flyBriefLogOutput.textContent += `   ✗ ${b.project}: ${b.status}\n`; });
+        showFlyReportActions(flyBriefLog, result.actions, 'flyBriefActions');
         flyBriefLogOutput.scrollTop = flyBriefLogOutput.scrollHeight;
 
         const firstPdf = (pack && pack.pdfPath) ? pack : ok.find(b => b.pdfPath);
@@ -4760,6 +4783,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Fly TechTeam Report: interactive drill-down HTML (no PDF), opened automatically by main.js ──
   const genTechBtn = document.getElementById('generateFlyTechBtn');
+  const techCustSel = document.getElementById('flyTechCustomer');
+  if (techCustSel) techCustSel.addEventListener('change', () => {
+    document.getElementById('flyTechReportsFolder').value = getFlyReportsFolder(techCustSel.value);
+  });
+  // Executive Brief: say when a customer's downloaded reports folder (set on the TechTeam screen) will be used
+  const briefCust = document.getElementById('flyBriefCustomer'), briefNote = document.getElementById('flyBriefReportsNote');
+  const updateBriefNote = () => {
+    const f = getFlyReportsFolder(briefCust.value);
+    briefNote.textContent = f ? 'Using downloaded FLY reports from ' + f + ' (folder set on the Fly TechTeam Report screen). Reports older than 7 days are re-run in FLY.' : '';
+    briefNote.classList.toggle('hidden', !f);
+  };
+  if (briefCust && briefNote) { briefCust.addEventListener('change', updateBriefNote); briefCust.addEventListener('input', updateBriefNote); }
   if (genTechBtn) {
     const techLog = document.getElementById('flyTechLog'), techOut = document.getElementById('flyTechLogOutput');
     const openTechBtn = document.getElementById('openFlyTechBtn'), openTechFolderBtn = document.getElementById('openFlyTechFolderBtn');
@@ -4768,8 +4803,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!customerPrefix) { alert('Please select a customer'); return; }
       if (!(await ensureCurrentBuild())) { alert('The Migration Toolkit has been updated. Close the app completely and reopen it, then run the TechTeam report again.'); return; }
       const exportFolder = document.getElementById('flyTechReportsFolder').value.trim();
+      setFlyReportsFolder(customerPrefix, exportFolder);   // remembered for this customer (TechTeam + Executive Brief)
       techLog.classList.remove('hidden');
       openTechBtn.classList.add('hidden'); openTechFolderBtn.classList.add('hidden');
+      showFlyReportActions(techLog, [], 'flyTechActions');
       techOut.textContent = `Building the TechTeam report for "${customerPrefix}"${exportFolder ? ' from ' + exportFolder + ' + live FLY status' : ' from live FLY status'}...\n\n`;
       genTechBtn.disabled = true;
       const stopBtn = document.getElementById('globalStopBtn');
@@ -4792,6 +4829,7 @@ document.addEventListener('DOMContentLoaded', () => {
           techOut.textContent += `\n❌ ${result.error || 'The report was not built - see the log above.'}\n`;
         }
         if (result.outputFolder) { openTechFolderBtn.classList.remove('hidden'); openTechFolderBtn.setAttribute('data-path', result.outputFolder); }
+        showFlyReportActions(techLog, result.actions, 'flyTechActions');
       } catch (err) {
         techOut.textContent += `\n❌ Error: ${err.message}\n`;
       } finally {
