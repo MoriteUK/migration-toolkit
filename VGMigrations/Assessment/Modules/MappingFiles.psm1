@@ -105,8 +105,9 @@ function Test-MigrateFlag {
     Writing into a copy of the real template (rather than generating a fresh generic xlsx) keeps
     the template's column widths, conditional formatting, and any pre-seeded rows intact - notably
     the SharePoint template's default 'Site collection'/'Merge' rows, which this fills in place
-    rather than pushing below a duplicate header. Skips (and does not create) the file when there
-    are no source rows.
+    rather than pushing below a duplicate header. Also writes a .csv of the same rows next to the
+    xlsx (same base name) for Import-FlyMappings.ps1. Skips (and does not create) either file when
+    there are no source rows.
 #>
 function Write-FlyTemplateFile {
     param(
@@ -118,13 +119,21 @@ function Write-FlyTemplateFile {
 
     $count = if ($null -ne $Rows) { @($Rows).Count } else { 0 }
 
-    if (-not (Test-Path $TemplatePath)) {
-        Write-Host ($PREFIX_WARN + "$Label - template not found: $TemplatePath") -ForegroundColor Yellow
-        return
-    }
     if ($count -eq 0) {
         Write-Host ($PREFIX_WARN + "$Label - no source rows, file not written") -ForegroundColor Yellow
         Write-ProgressLine -Label $Label -Count 0
+        return
+    }
+
+    # CSV copy alongside the xlsx - Import Mappings (Import-FlyMappings.ps1) reads CSV only.
+    # Same column names as the template; UTF-8 with BOM so non-ASCII names survive the import.
+    $csvPath = [System.IO.Path]::ChangeExtension($OutputPath, '.csv')
+    @($Rows) | Export-Csv -Path $csvPath -NoTypeInformation -Encoding utf8BOM -UseQuotes AsNeeded
+    Write-Host ($PREFIX_OK + "$Label CSV: $csvPath") -ForegroundColor Green
+
+    if (-not (Test-Path $TemplatePath)) {
+        Write-Host ($PREFIX_WARN + "$Label - template not found, xlsx not written (CSV only): $TemplatePath") -ForegroundColor Yellow
+        Write-ProgressLine -Label $Label -Count $count
         return
     }
 
