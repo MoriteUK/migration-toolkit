@@ -235,13 +235,13 @@ function Get-ReportAgeDays([string]$Path) {
 # Missing or stale (> $MaxAgeDays) reports: ask FLY to re-run them so a fresh copy can be downloaded.
 # FLY's API can start report jobs but returns no download link (Fly.Client issue #16), so the finished
 # report has to be downloaded from the FLY portal's Download Center. Requests are remembered per customer in
-# %APPDATA%FlyMigrationly-report-requests<customer>.json (shared by the Executive Brief and TechTeam
+# %APPDATA%\FlyMigration\fly-report-requests\<customer>.json (shared by the Executive Brief and TechTeam
 # report, whichever folder they use) so each run checks the earlier job instead of starting another.
 # Returns @{ actions = [string[]]; stale = @{ workload = ageDays } }. Requires a FLY connection.
 $MaxAgeDays = 7
 function Update-FlyReportRequests([string]$Company, [string]$StateFolder, $Reports, [string]$DownloadTo) {
   $actions = [System.Collections.Generic.List[string]]::new(); $stale = @{}
-  $stateDir = Join-Path $env:APPDATA 'FlyMigrationly-report-requests'
+  $stateDir = Join-Path $env:APPDATA 'FlyMigration\fly-report-requests'
   New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
   $stateFile = Join-Path $stateDir ((& $safeName $Company) + '.json')
   $state = @{}
