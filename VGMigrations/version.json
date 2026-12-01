@@ -1,7 +1,15 @@
 {
-  "version": "2.9.262",
+  "version": "2.9.263",
   "releaseDate": "2026-12-01",
   "changelog": [
+    {
+      "version": "2.9.263",
+      "date": "2026-12-01",
+      "changes": [
+        "Home page jobs table now refreshes itself every 3 minutes for the selected customer, even when no job started from the toolkit is running (before, it only auto-refreshed while a toolkit-started job was running, so 'Checked' could sit unchanged)",
+        "A status check FLY hasn't answered within 4 minutes is stopped and shown as 'Last check failed', instead of blocking every later refresh"
+      ]
+    },
     {
       "version": "2.9.262",
       "date": "2026-12-01",

@@ -100,8 +100,9 @@ function openScriptLog(scriptName) {
 }
 
 // PowerShell Script Executor
-function executePowerShellScript(scriptName, args = []) {
+function executePowerShellScript(scriptName, args = [], { timeoutMs = 0 } = {}) {
   return new Promise((resolve, reject) => {
+    let timedOut = false;
     const scriptPath = path.join(PS_SCRIPT_PATH, scriptName);
     const psArgs = [
       '-NoProfile',
@@ -120,6 +121,12 @@ function executePowerShellScript(scriptName, args = []) {
     let stdout = '';
     let stderr = '';
 
+    // Optional limit (status checks): a hung FLY call must not block the next refresh forever
+    const killTimer = timeoutMs ? setTimeout(() => {
+      timedOut = true;
+      try { spawn('taskkill', ['/PID', String(ps.pid), '/T', '/F']); } catch { try { ps.kill(); } catch {} }
+    }, timeoutMs) : null;
+
     ps.stdout.on('data', (data) => {
       const text = data.toString();
       stdout += text;
@@ -133,9 +140,12 @@ function executePowerShellScript(scriptName, args = []) {
     });
 
     ps.on('close', (code) => {
-      logFile.write(`\n=== Exit code: ${code} ===\n`);
+      if (killTimer) clearTimeout(killTimer);
+      logFile.write(`\n=== Exit code: ${code}${timedOut ? ' (timed out)' : ''} ===\n`);
       logFile.end();
-      if (code === 0) {
+      if (timedOut) {
+        reject({ success: false, error: `FLY did not answer within ${Math.round(timeoutMs / 60000)} minutes`, code });
+      } else if (code === 0) {
         resolve({ success: true, output: stdout });
       } else {
         reject({ success: false, error: stderr || stdout, code });
@@ -143,6 +153,7 @@ function executePowerShellScript(scriptName, args = []) {
     });
 
     ps.on('error', (err) => {
+      if (killTimer) clearTimeout(killTimer);
       logFile.write(`\n=== Error: ${err.message} ===\n`);
       logFile.end();
       reject({ success: false, error: err.message });
@@ -163,6 +174,7 @@ function executePowerShellScript(scriptName, args = []) {
 const JOBS_FILE      = path.join(process.env.APPDATA || '', 'FlyMigration', 'jobs.json');
 const JOB_POLL_MS    = 3 * 60 * 1000;   // how often to check FLY while jobs are running
 const JOB_GRACE_MS   = 2 * 60 * 1000;   // don't call a job finished until FLY has had time to queue it
+const STATUS_TIMEOUT_MS = 4 * 60 * 1000; // give up on a status check FLY hasn't answered by then
 const ALL_WORKLOADS  = ['Exchange', 'OneDrive', 'SharePoint', 'Teams', 'TeamChat', 'Groups'];
 const STAGE_BOX      = { Verify: 'Verify', PreScan: 'Scan', FullMigration: 'Sync', IncrementalMigration: 'Sync' };
 const STAGE_LABEL    = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full sync', IncrementalMigration: 'Incremental sync' };
@@ -226,7 +238,7 @@ async function fetchCustomerStatus(prefix) {
   cs.loading = true; broadcastJobs();
   try {
     const targets = ALL_WORKLOADS.map(w => `${prefix}|${w}`).join(',');
-    const result = await executePowerShellScript('Get-FlyJobStatus.ps1', ['-Targets', targets]);
+    const result = await executePowerShellScript('Get-FlyJobStatus.ps1', ['-Targets', targets], { timeoutMs: STATUS_TIMEOUT_MS });
     Object.assign(cs, sumCustomer(prefix, parseJobStatus(result.output)), { checkedAt: Date.now(), error: '' });
   } catch (e) {
     cs.error = String((e && (e.error || e.message)) || 'Status check failed').split(/\r?\n/).find(l => l.trim()) || 'Status check failed';
@@ -240,7 +252,7 @@ function jobsState() {
     selected: selectedPrefix,
     customer: selectedPrefix ? (customerStatus[selectedPrefix] || null) : null,
     jobs, polling: jobsPolling, lastCheck: jobsLastCheck, error: jobsLastError,
-    nextCheck: jobsTimer && jobs.some(j => j.state === 'running') ? (jobsLastCheck || Date.now()) + JOB_POLL_MS : null
+    nextCheck: (jobsTimer && (selectedPrefix || jobs.some(j => j.state === 'running'))) ? jobsNextCheck : null
   };
 }
 
@@ -248,10 +260,18 @@ function broadcastJobs() {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('jobs-updated', jobsState());
 }
 
+// One timer for the whole app life: every JOB_POLL_MS it checks the toolkit's running jobs (which
+// also refreshes the selected customer) or, with none running, just the selected customer - so the
+// Home page keeps updating for jobs started straight from FLY too.
+let jobsNextCheck = null;
+function jobsTick() {
+  jobsNextCheck = Date.now() + JOB_POLL_MS;
+  if (jobs.some(j => j.state === 'running')) pollJobs();
+  else if (selectedPrefix) fetchCustomerStatus(selectedPrefix);
+  else broadcastJobs();
+}
 function ensureJobsTimer() {
-  const anyRunning = jobs.some(j => j.state === 'running');
-  if (anyRunning && !jobsTimer) jobsTimer = setInterval(pollJobs, JOB_POLL_MS);
-  if (!anyRunning && jobsTimer) { clearInterval(jobsTimer); jobsTimer = null; }
+  if (!jobsTimer) { jobsTimer = setInterval(jobsTick, JOB_POLL_MS); jobsNextCheck = Date.now() + JOB_POLL_MS; }
 }
 
 function notifyJobFinished(job) {
@@ -286,7 +306,7 @@ async function pollJobs() {
       ...running.flatMap(j => j.workloads.map(w => `${j.prefix}|${w}`)),
       ...(sel ? ALL_WORKLOADS.map(w => `${sel}|${w}`) : [])
     ])];
-    const result = await executePowerShellScript('Get-FlyJobStatus.ps1', ['-Targets', targets.join(',')]);
+    const result = await executePowerShellScript('Get-FlyJobStatus.ps1', ['-Targets', targets.join(',')], { timeoutMs: STATUS_TIMEOUT_MS });
     const projects = parseJobStatus(result.output);
     const now = Date.now();
     if (sel) {
