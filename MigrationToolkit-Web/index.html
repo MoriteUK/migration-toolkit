@@ -44,6 +44,24 @@
     .jobs-table tfoot td { border-top: 1px solid #e5e7eb; border-bottom: 0; font-size: 12px; background: #fafbfc; }
     .jobs-table tfoot td.wl { font-weight: 500; color: #6b7280; }
     .jobs-table.flash td { background: #f0fdf4; transition: background .6s; }
+    .jobs-stage-msg    { font-size: 12px; color: #6b7280; }
+    .jobs-stage-btn    { margin-left: 2px; white-space: nowrap; }
+    .jobs-head         { flex-wrap: wrap; row-gap: 6px; }
+    .jobs-title, .jobs-checked, .jobs-link { white-space: nowrap; }
+    .jobs-table td.click { cursor: pointer; }
+    .jobs-table td.click:hover { text-decoration: underline; outline: 1px solid #dbe3f0; outline-offset: -3px; border-radius: 3px; }
+    .jobs-detail-overlay { position: fixed; inset: 0; background: rgba(17, 24, 39, .25); display: flex; align-items: flex-start; justify-content: center; padding-top: 8vh; z-index: 1000; }
+    .jobs-detail-overlay.hidden { display: none; }
+    .jobs-detail       { background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.18); width: min(1100px, 90vw); max-height: 78vh; display: flex; flex-direction: column; }
+    .jobs-detail-head  { display: flex; align-items: baseline; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #eceef3; }
+    .jobs-detail-head .jobs-checked { margin-right: auto; }
+    .jobs-detail-body  { overflow-y: auto; padding: 4px 18px 14px; font-size: 12px; }
+    .jobs-detail-body table { width: 100%; border-collapse: collapse; }
+    .jobs-detail-body th { text-align: left; font-size: 10px; font-weight: 500; color: #9ca3af; text-transform: uppercase; letter-spacing: .04em; padding: 8px 8px 6px 0; position: sticky; top: 0; background: #fff; }
+    .jobs-detail-body td { padding: 6px 8px 6px 0; border-top: 1px solid #f3f4f6; color: #374151; word-break: break-all; }
+    .jobs-detail-body td.st-Failed { color: #dc2626; }
+    .jobs-detail-body td.dim { color: #9ca3af; white-space: nowrap; word-break: normal; }
+    .jobs-detail-note  { color: #9ca3af; padding: 18px 0; }
     .jobs-tracked      { margin-top: 18px; }
     .jobs-tracked-title { font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
     .jobs-list         { display: flex; flex-direction: column; gap: 3px; }
@@ -335,6 +353,12 @@
           <div class="jobs-head">
             <span class="jobs-title" id="jobsTitle">Select a customer above</span>
             <span id="jobsCheckedAt" class="jobs-checked" title="FLY is checked every 3 minutes while anything is running"></span>
+            <span id="jobsStageMsg" class="jobs-stage-msg"></span>
+            <!-- Start a stage for the customer picked above, on all of its workloads (runs in the background) -->
+            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="Verify" title="Start Verify for this customer on all workloads">✓ Verify</button>
+            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="PreScan" title="Start Pre-Scan for this customer on all workloads">🔍 Pre-Scan</button>
+            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="FullMigration" title="Start a Full migration for this customer on all workloads">▶ Full</button>
+            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="IncrementalMigration" title="Start an Incremental migration for this customer on all workloads">↺ Incremental</button>
             <button type="button" class="jobs-link" id="jobsClearBtn" title="Remove finished jobs from the lists">clear finished</button>
           </div>
           <div id="jobsError" class="jobs-error" style="display:none;"></div>
@@ -357,6 +381,20 @@
             <tbody id="jobsTableBody"></tbody>
             <tfoot id="jobsTableFoot"></tfoot>
           </table>
+
+          <!-- Click a number: the mappings behind it -->
+          <div id="jobsDetailOverlay" class="jobs-detail-overlay hidden">
+            <div class="jobs-detail">
+              <div class="jobs-detail-head">
+                <span id="jobsDetailTitle" class="jobs-title"></span>
+                <span id="jobsDetailCount" class="jobs-checked"></span>
+                <button type="button" class="jobs-link" id="jobsDetailCopy" title="Copy the source accounts/sites, one per line - paste into FLY's search">copy list</button>
+                <span id="jobsDetailOpen"></span>
+                <button type="button" class="jobs-link" id="jobsDetailClose" title="Close">✕</button>
+              </div>
+              <div id="jobsDetailBody" class="jobs-detail-body"></div>
+            </div>
+          </div>
 
           <div class="jobs-tracked" id="jobsTracked">
             <div class="jobs-tracked-title">Started from the toolkit</div>
@@ -2669,7 +2707,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.260"></script>
+  <script src="renderer.js?v=2.9.262"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">

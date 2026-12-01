@@ -2896,14 +2896,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const tbody = document.getElementById('jobsTableBody');
     const tfoot = document.getElementById('jobsTableFoot');
     const BOXES = ['Verify', 'Scan', 'Sync'];
-    const cell = (v, kind, first) => {
+    // Numbers above zero are clickable: they open the list of the mappings behind them
+    const KIND = { run: 'InProgress', done: 'Complete', fail: 'Failed' };
+    const cell = (v, kind, first, wl, box) => {
       if (v === null || v === undefined) return `<td${first ? ' class="g"' : ''}>–</td>`;
-      const cls = [first ? 'g' : '', v > 0 ? ({ run: 'n-run', done: 'n-done', fail: 'n-fail' }[kind]) : ''].filter(Boolean).join(' ');
-      return `<td${cls ? ` class="${cls}"` : ''}>${v > 0 ? v : '0'}</td>`;
+      const cls = [first ? 'g' : '', v > 0 ? ({ run: 'n-run', done: 'n-done', fail: 'n-fail' }[kind]) : '', v > 0 ? 'click' : ''].filter(Boolean).join(' ');
+      const data = v > 0 ? ` data-wl="${esc(wl)}" data-box="${box}" data-kind="${KIND[kind]}" title="Show these ${v} mapping(s)"` : '';
+      return `<td${cls ? ` class="${cls}"` : ''}${data}>${v > 0 ? v : '0'}</td>`;
     };
-    const cells = (c) => BOXES.map(b => {
+    const cells = (c, wl) => BOXES.map(b => {
       const s = c ? c[b] : null;
-      return cell(s ? s.InProgress : null, 'run', true) + cell(s ? s.Complete : null, 'done') + cell(s ? s.Failed : null, 'fail');
+      return cell(s ? s.InProgress : null, 'run', true, wl, b) + cell(s ? s.Complete : null, 'done', false, wl, b) + cell(s ? s.Failed : null, 'fail', false, wl, b);
     }).join('');
 
     if (!sel) {
@@ -2917,9 +2920,9 @@ document.addEventListener('DOMContentLoaded', () => {
           return `<tr class="noproj" title="No '${esc(sel)} - ${esc(key)}' project in FLY"><td class="wl">${esc(label)}</td><td class="g" colspan="9">no project</td></tr>`;
         }
         const tip = w?.Error ? ` title="${esc(w.Error)}"` : '';
-        return `<tr${tip}><td class="wl">${esc(label)}</td>${cells(w)}</tr>`;
+        return `<tr${tip}><td class="wl">${esc(label)}</td>${cells(w, key)}</tr>`;
       }).join('');
-      tfoot.innerHTML = cust && cust.Verify ? `<tr><td class="wl">Total</td>${cells(cust)}</tr>` : '';
+      tfoot.innerHTML = cust && cust.Verify ? `<tr><td class="wl">Total</td>${cells(cust, '*')}</tr>` : '';
     }
 
     // Flash the table when one of the selected customer's jobs has just finished
@@ -2954,10 +2957,111 @@ document.addEventListener('DOMContentLoaded', () => {
     lastJobStates = Object.fromEntries(jobs.map(j => [j.id, j.state]));
   }
 
+  // ---- Click a number: list the mappings behind it, with a link to the project in FLY ----
+  const jobsDetailOverlay = document.getElementById('jobsDetailOverlay');
+  const jobsDetailBody    = document.getElementById('jobsDetailBody');
+  const BOX_LABEL  = { Verify: 'Verify', Scan: 'Scan', Sync: 'Sync' };
+  const KIND_LABEL = { InProgress: 'Running', Complete: 'Done', Failed: 'Failed' };
+  let jobsDetailItems = [];
+  let jobsDetailSeq = 0;
+
+  async function flyPortalOrigin() {
+    try {
+      const cfg = await window.electronAPI.getConfig();
+      const u = (cfg.success && cfg.config?.PortalUrl) ? cfg.config.PortalUrl : 'https://fly.avepointonlineservices.com/';
+      return u.replace(/#.*$/, '').replace(/\/$/, '');
+    } catch { return 'https://fly.avepointonlineservices.com'; }
+  }
+
+  async function showJobMappings(prefix, wl, box, kind) {
+    const seq = ++jobsDetailSeq;
+    const workloads = wl === '*' ? JOB_WORKLOADS.map(w => w[0]) : [wl];
+    const wlLabel = wl === '*' ? 'All workloads' : (WL_LABEL[wl] || wl);
+    document.getElementById('jobsDetailTitle').textContent = `${prefix} · ${wlLabel} · ${BOX_LABEL[box]} · ${KIND_LABEL[kind]}`;
+    document.getElementById('jobsDetailCount').textContent = 'Loading from FLY…';
+    document.getElementById('jobsDetailOpen').innerHTML = '';
+    jobsDetailBody.innerHTML = '<div class="jobs-detail-note">Fetching the mappings (about 20 seconds)…</div>';
+    jobsDetailItems = [];
+    jobsDetailOverlay.classList.remove('hidden');
+
+    const r = await window.electronAPI.getJobMappings({ prefix, workloads, box, kind });
+    if (seq !== jobsDetailSeq) return;   // closed or another number clicked meanwhile
+    if (!r.success) {
+      document.getElementById('jobsDetailCount').textContent = '';
+      jobsDetailBody.innerHTML = `<div class="jobs-detail-note">Couldn't load the mappings: ${esc(r.error)}</div>`;
+      return;
+    }
+    jobsDetailItems = r.Items || [];
+    document.getElementById('jobsDetailCount').textContent = `${jobsDetailItems.length} mapping(s)`;
+
+    // One "Open in FLY" link per project involved (FLY's portal can't be pre-filtered from a link)
+    const origin = await flyPortalOrigin();
+    const projects = Object.entries(r.Projects || {}).filter(([w]) => jobsDetailItems.some(i => i.Workload === w));
+    document.getElementById('jobsDetailOpen').innerHTML = projects.map(([w, id]) =>
+      `<button type="button" class="btn btn-primary btn-xs" data-open="${esc(`${origin}/#/project/${id}/mappings`)}">↗ Open ${esc(WL_LABEL[w] || w)} in FLY</button>`).join(' ');
+
+    if (!jobsDetailItems.length) {
+      jobsDetailBody.innerHTML = '<div class="jobs-detail-note">Nothing matches any more — FLY has moved on since the last check. Click Refresh.</div>';
+      return;
+    }
+    const showWl = workloads.length > 1;
+    jobsDetailBody.innerHTML = `<table>
+        <thead><tr>${showWl ? '<th>Workload</th>' : ''}<th>Source</th><th>Destination</th><th>Status</th><th>Last update</th><th>Error items</th></tr></thead>
+        <tbody>${jobsDetailItems.map(i => `<tr>
+          ${showWl ? `<td class="dim">${esc(WL_LABEL[i.Workload] || i.Workload)}</td>` : ''}
+          <td>${esc(i.Source)}</td><td>${esc(i.Destination)}</td>
+          <td class="st-${esc(String(i.Status).split(' ')[0])}">${esc(i.Status)}</td>
+          <td class="dim">${i.LastUpdate ? esc(new Date(i.LastUpdate).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</td>
+          <td class="dim">${i.ErrorItems || ''}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  const closeJobsDetail = () => { jobsDetailSeq++; jobsDetailOverlay.classList.add('hidden'); };
+  document.getElementById('jobsDetailClose')?.addEventListener('click', closeJobsDetail);
+  jobsDetailOverlay?.addEventListener('click', async (e) => {
+    if (e.target === jobsDetailOverlay) return closeJobsDetail();
+    const url = e.target?.dataset?.open;
+    if (url) await window.electronAPI.openExternal(url);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !jobsDetailOverlay.classList.contains('hidden')) closeJobsDetail(); });
+  document.getElementById('jobsDetailCopy')?.addEventListener('click', async (e) => {
+    const text = jobsDetailItems.map(i => i.Source).join('\n');
+    try { await navigator.clipboard.writeText(text); e.target.textContent = 'copied'; }
+    catch { e.target.textContent = 'copy failed'; }
+    setTimeout(() => { e.target.textContent = 'copy list'; }, 1500);
+  });
+
+  // ---- Home page stage buttons: start a stage for the selected customer, all workloads ----
+  const jobsStageMsg = document.getElementById('jobsStageMsg');
+  const STAGE_FULL = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full migration', IncrementalMigration: 'Incremental migration' };
+  for (const btn of document.querySelectorAll('.jobs-stage-btn')) {
+    btn.addEventListener('click', async () => {
+      const prefix = jobsCustomerSelect?.value?.trim();
+      if (!prefix) { alert('Please select a customer first.'); return; }
+      const stage = btn.dataset.stage;
+      if ((stage === 'FullMigration' || stage === 'IncrementalMigration') &&
+          !confirm(`Start a ${STAGE_FULL[stage]} for "${prefix}" on all workloads?`)) return;
+      btn.disabled = true;
+      jobsStageMsg.textContent = `Starting ${STAGE_FULL[stage]} for ${prefix}…`;
+      try {
+        const r = await window.electronAPI.startStage({ prefix, stage, workloads: [] });
+        jobsStageMsg.textContent = r.success
+          ? `${STAGE_FULL[stage]} for ${prefix} is being started — it appears below; output is on the Migrate screen`
+          : `✗ ${r.error}`;
+      } catch (err) {
+        jobsStageMsg.textContent = `✗ ${err.message || err}`;
+      } finally {
+        setTimeout(() => { btn.disabled = false; }, 1500);
+        setTimeout(() => { if (jobsStageMsg.textContent.includes(prefix)) jobsStageMsg.textContent = ''; }, 20000);
+      }
+    });
+  }
+
   if (jobsPanel) {
     jobsPanel.addEventListener('click', async (e) => {
       const id = e.target?.dataset?.dismiss;
       if (id) renderJobs(await window.electronAPI.dismissJob(id));
+      const td = e.target?.closest?.('td.click');
+      if (td && jobsCustomerSelect?.value) showJobMappings(jobsCustomerSelect.value.trim(), td.dataset.wl, td.dataset.box, td.dataset.kind);
     });
     jobsRefreshBtn?.addEventListener('click', async () => {
       jobsRefreshBtn.disabled = true;

@@ -388,6 +388,20 @@ function startStageJob(event, { prefix, stage, workloads }) {
 function registerIPCHandlers() {
   ipcMain.handle('start-stage', async (event, opts) => startStageJob(event, opts || {}));
   ipcMain.handle('get-jobs', async () => jobsState());
+  // The mappings behind one number in the Home jobs table (same buckets as Get-FlyJobStatus.ps1)
+  ipcMain.handle('get-job-mappings', async (event, { prefix, workloads, box, kind } = {}) => {
+    try {
+      const wl = (Array.isArray(workloads) && workloads.length ? workloads : ALL_WORKLOADS).join(',');
+      const result = await executePowerShellScript('Get-FlyJobMappings.ps1',
+        ['-Prefix', prefix, '-Workloads', wl, '-Box', box, '-Kind', kind]);
+      const line = String(result.output || '').trim().split(/\r?\n/).reverse().find(l => l.trim().startsWith('{'));
+      if (!line) return { success: false, error: 'No data returned' };
+      return { success: true, ...JSON.parse(line) };
+    } catch (e) {
+      const msg = String((e && (e.error || e.message)) || 'Lookup failed').split(/\r?\n/).find(l => l.trim()) || 'Lookup failed';
+      return { success: false, error: msg };
+    }
+  });
   ipcMain.handle('refresh-jobs', async () => {
     if (jobs.some(j => j.state === 'running')) await pollJobs();   // also covers the selected customer
     else await fetchCustomerStatus(selectedPrefix);

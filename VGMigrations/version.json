@@ -1,7 +1,15 @@
 {
-  "version": "2.9.261",
+  "version": "2.9.262",
   "releaseDate": "2026-12-01",
   "changelog": [
+    {
+      "version": "2.9.262",
+      "date": "2026-12-01",
+      "changes": [
+        "Home page: Verify, Pre-Scan, Full and Incremental buttons start that stage for the customer picked at the top, on all its workloads, in the background (Full and Incremental ask to confirm). Output still goes to the Migrate screen's console",
+        "Home page: click any number above zero in the jobs table to see exactly those mappings (source, destination, status, last update, error items), with an 'Open in FLY' button for the project and 'copy list' to paste the accounts/sites into FLY's search. FLY's portal can't be pre-filtered from a link, and FLY's API doesn't give the error text, so the reason is still read in FLY"
+      ]
+    },
     {
       "version": "2.9.261",
       "date": "2026-12-01",

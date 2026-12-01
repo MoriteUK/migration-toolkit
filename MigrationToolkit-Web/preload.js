@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Jobs tracker: start a stage in the background, read/refresh/dismiss tracked jobs
   startStage: (opts) => ipcRenderer.invoke('start-stage', opts),
   getJobs: () => ipcRenderer.invoke('get-jobs'),
+  getJobMappings: (opts) => ipcRenderer.invoke('get-job-mappings', opts),
   refreshJobs: () => ipcRenderer.invoke('refresh-jobs'),
   selectJobsCustomer: (prefix) => ipcRenderer.invoke('select-jobs-customer', prefix),
   dismissJob: (id) => ipcRenderer.invoke('dismiss-job', id),
