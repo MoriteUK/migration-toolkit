@@ -1177,17 +1177,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // switchView() is top-level and can't see this scope - expose it for the navigate-away check
   window.stopDashboardAutoRefresh = stopDashboardAutoRefresh;
 
-  if (dashboardRefreshBtn) {
-    dashboardRefreshBtn.addEventListener('click', refreshDashboard);
-  }
-
-  if (dashboardDomainSelect) {
-    dashboardDomainSelect.addEventListener('change', () => {
-      refreshDashboard();
-      // Restart auto-refresh timer when domain changes
-      startDashboardAutoRefresh();
-    });
-  }
+  // The Home page now shows the Jobs panel (Verify / Scan / Sync) instead of the old stats tiles and
+  // workload bars - the dropdown and Refresh button are wired up in the Jobs panel code further down.
+  // refreshDashboard() / startDashboardAutoRefresh() are no longer called.
 
   if (openMonitorBtn) {
     openMonitorBtn.addEventListener('click', () => {
@@ -1437,8 +1429,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Initialize dashboard on load
-  if (workloadBars) {
+  // Initialize the Home page customer dropdown on load (drives the Jobs panel)
+  if (dashboardDomainSelect) {
     loadCustomerDomains();
   }
 
@@ -1890,6 +1882,8 @@ async function loadConnectionsCustomers() {
       const customers = [...config.config.Customers].sort((a, b) => (a.Prefix || '').localeCompare(b.Prefix || ''));
       console.log('Loading customers into dropdown:', customers.length);
 
+      // Keep the current pick across re-opens; otherwise default to the customer chosen on Home
+      const keep = psCustomerPrefix.value || document.getElementById('dashboardDomainSelect')?.value || '';
       psCustomerPrefix.innerHTML = '<option value="">Select customer...</option>';
 
       customers.forEach(customer => {
@@ -1900,6 +1894,7 @@ async function loadConnectionsCustomers() {
           psCustomerPrefix.appendChild(option);
         }
       });
+      if (keep && [...psCustomerPrefix.options].some(o => o.value === keep)) psCustomerPrefix.value = keep;
 
       console.log('Customer dropdown populated with', psCustomerPrefix.options.length, 'options');
     }
@@ -1918,9 +1913,6 @@ function fitConnectionsLog() {
     const padBot  = content ? (parseInt(getComputedStyle(content).paddingBottom) || 40) : 40;
     const height  = Math.max(80, window.innerHeight - top - padBot);
     logPre.style.height = height + 'px';
-    // Running jobs panel sits beside the console - same height, scrolls on its own
-    const jobsPanel = document.getElementById('jobsPanel');
-    if (jobsPanel) jobsPanel.style.height = height + 'px';
   });
 }
 
@@ -2114,13 +2106,8 @@ function switchView(viewName) {
       } else if (viewName === 'avepoint-connections') {
         loadConnectionsCustomers();
         fitConnectionsLog();
-      } else if (viewName === 'dashboard') {
-        // Restart dashboard auto-refresh when returning to dashboard
-        const domain = dashboardDomainSelect?.value;
-        if (domain) {
-          startDashboardAutoRefresh();
-        }
       }
+      // Home (dashboard) needs nothing here - its Jobs panel is kept up to date by main.js
     }
   }
 
@@ -2845,7 +2832,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Verify / Pre-Scan / Full / Incremental start in the BACKGROUND (main.js start-stage): the button
   // frees up straight away so the next customer can be started, output lines arrive tagged
-  // "[prefix]" on stage-output, and the job appears in the Running jobs panel on the right.
+  // "[prefix]" on stage-output, and the job appears in the Jobs panel on the Home page.
   async function runMigrationStage(stage, label, btn, originalLabel) {
     const prefix = psCustomerPrefix?.value?.trim();
     if (!prefix) { alert('Please select a customer first.'); return; }
@@ -2857,7 +2844,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btn.disabled = true;   // brief guard against a double-click only
     showConnLog(false);
-    appendConnLog(`\n=== ${label} — ${prefix} — starting in the background (you can start another customer now) ===\n`);
+    appendConnLog(`\n=== ${label} — ${prefix} — starting in the background (you can start another customer now; progress is on the Home page) ===\n`);
     try {
       const r = await window.electronAPI.startStage({ prefix, stage, workloads });
       if (!r.success) appendConnLog(`[${prefix}] ✗ ${r.error}\n`);
@@ -2875,7 +2862,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const jobsCheckedAt = document.getElementById('jobsCheckedAt');
   const jobsTitle     = document.getElementById('jobsTitle');
   const jobsError     = document.getElementById('jobsError');
-  const jobsRefreshBtn = document.getElementById('jobsRefreshBtn');
+  const jobsRefreshBtn = document.getElementById('dashboardRefreshBtn');   // Home page "Refresh"
+  const jobsCustomerSelect = document.getElementById('dashboardDomainSelect');
   const jobsClearBtn   = document.getElementById('jobsClearBtn');
   const WL_LABEL = { TeamChat: 'Teams Chat' };
   const STAGE_NAME = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full', IncrementalMigration: 'Incremental' };
@@ -2890,7 +2878,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sel  = state.selected || '';
     const cust = state.customer;   // live counts for the selected customer, all six workloads
 
-    jobsTitle.textContent = sel ? `Jobs — ${sel}` : 'Jobs — select a customer';
+    jobsTitle.textContent = sel ? `Jobs — ${sel}` : 'Select a customer above';
     if (state.polling || cust?.loading) jobsCheckedAt.textContent = 'Checking FLY…';
     else if (cust?.checkedAt) jobsCheckedAt.textContent = `Checked ${fmtTime(cust.checkedAt)}` + (state.nextCheck ? ` · next ${fmtTime(state.nextCheck)}` : '');
     else if (state.lastCheck) jobsCheckedAt.textContent = `Checked ${fmtTime(state.lastCheck)}` + (state.nextCheck ? ` · next ${fmtTime(state.nextCheck)}` : '');
@@ -2906,20 +2894,27 @@ document.addEventListener('DOMContentLoaded', () => {
       const boxJobs = jobs.filter(j => j.box === box);
       // Box totals = the selected customer only ("–" until its first check comes back)
       const tot = cust && cust[box] ? cust[box] : null;
-      for (const b of boxEl.querySelectorAll('.jobs-stat b')) b.textContent = tot ? (tot[b.dataset.k] ?? 0) : '–';
-      boxEl.querySelector('.jobs-stat.failed').classList.toggle('has', !!(tot && tot.Failed > 0));
+      for (const b of boxEl.querySelectorAll('.jobs-nums b')) b.textContent = tot ? (tot[b.dataset.k] ?? 0) : '–';
+      boxEl.querySelector('.jobs-failed').classList.toggle('has', !!(tot && tot.Failed > 0));
+      // One-word status so it's obvious when the next stage can start
+      const stEl = boxEl.querySelector('.jobs-state');
+      boxEl.classList.remove('st-running', 'st-done');
+      if (!tot)                                  stEl.textContent = cust?.loading ? '…' : '–';
+      else if (tot.InProgress > 0)               { stEl.textContent = 'Running'; boxEl.classList.add('st-running'); }
+      else if (tot.Complete + tot.Failed > 0)    { stEl.textContent = 'Done';    boxEl.classList.add('st-done'); }
+      else                                       stEl.textContent = 'Not run';
 
       // Lines: every tracked job (so other customers' running jobs stay visible), selected customer first
       boxEl.querySelector('.jobs-list').innerHTML = boxJobs
         .sort((a, b) => ((b.prefix === sel) - (a.prefix === sel)) || ((b.requestedAt || 0) - (a.requestedAt || 0)))
         .map(j => {
           const c = j.counts;
-          const nums = c ? `${c.InProgress} / ${c.Complete} / <span style="color:${c.Failed ? '#dc2626' : 'inherit'}">${c.Failed}</span>` : '';
+          // Kept short - the numbers are in the tooltip
           let st, cls;
-          if (j.state === 'starting')          { st = 'Starting…'; cls = 'starting'; }
-          else if (j.state === 'running')      { st = c ? 'Running' : 'Queued'; cls = 'running'; }
-          else if (j.state === 'start-failed') { st = 'Not started'; cls = 'bad'; }
-          else                                 { st = (c && c.Failed) ? `Finished ${fmtTime(j.finishedAt)} ⚠` : `Finished ${fmtTime(j.finishedAt)} ✓`; cls = (c && c.Failed) ? 'bad' : 'ok'; }
+          if (j.state === 'starting')          { st = 'starting…'; cls = 'starting'; }
+          else if (j.state === 'running')      { st = 'running'; cls = 'running'; }
+          else if (j.state === 'start-failed') { st = 'not started'; cls = 'bad'; }
+          else                                 { st = `done ${fmtTime(j.finishedAt)}` + ((c && c.Failed) ? ` · ${c.Failed} failed` : ''); cls = (c && c.Failed) ? 'bad' : 'ok'; }
           const wl = (j.workloads || []).map(w => WL_LABEL[w] || w).join(', ');
           const tip = `${j.prefix} · ${STAGE_NAME[j.stage] || j.stage} · ${wl}` +
                       (j.startedAt ? ` · started ${fmtTime(j.startedAt)}` : '') +
@@ -2929,7 +2924,6 @@ document.addEventListener('DOMContentLoaded', () => {
           return `<div class="jobs-row${j.prefix === sel ? ' sel' : ' other'}" title="${esc(tip)}">
               <span class="who">${esc(j.prefix)}</span>
               <span class="what">${esc(box === 'Sync' ? (STAGE_NAME[j.stage] + ' · ') : '')}${esc(wl)}</span>
-              <span class="nums">${nums}</span>
               <span class="state ${cls}">${esc(st)}</span>
               ${canDismiss ? `<button class="x" data-dismiss="${esc(j.id)}" title="Remove from list">✕</button>` : ''}
             </div>`;
@@ -2956,12 +2950,24 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     jobsClearBtn?.addEventListener('click', async () => renderJobs(await window.electronAPI.clearFinishedJobs()));
     window.electronAPI.onJobsUpdated?.(renderJobs);
-    window.electronAPI.onJobsFocus?.(() => switchView('avepoint-connections'));
-    // Boxes follow the Customer dropdown
-    const selectJobsCustomer = () =>
-      window.electronAPI.selectJobsCustomer?.(psCustomerPrefix?.value?.trim() || '').then(renderJobs).catch(() => {});
-    psCustomerPrefix?.addEventListener('change', selectJobsCustomer);
-    selectJobsCustomer();
+    window.electronAPI.onJobsFocus?.(() => switchView('dashboard'));
+    // Boxes follow the Home page customer dropdown. Picking a customer on Migrate selects the same
+    // one on Home (and vice versa), so Home always shows the customer you're working on.
+    const selectJobsCustomer = (prefix) =>
+      window.electronAPI.selectJobsCustomer?.(prefix || '').then(renderJobs).catch(() => {});
+    const hasOption = (sel, v) => !!sel && [...sel.options].some(o => o.value === v);
+    jobsCustomerSelect?.addEventListener('change', () => {
+      const v = jobsCustomerSelect.value.trim();
+      if (v && hasOption(psCustomerPrefix, v) && psCustomerPrefix.value !== v) psCustomerPrefix.value = v;
+      selectJobsCustomer(v);
+    });
+    psCustomerPrefix?.addEventListener('change', () => {
+      const v = psCustomerPrefix.value.trim();
+      if (!v || !hasOption(jobsCustomerSelect, v) || jobsCustomerSelect.value === v) return;
+      jobsCustomerSelect.value = v;
+      selectJobsCustomer(v);
+    });
+    selectJobsCustomer(jobsCustomerSelect?.value?.trim() || '');
     // Keep "Checked hh:mm · next hh:mm" honest without waiting for the next poll
     setInterval(() => window.electronAPI.getJobs?.().then(renderJobs).catch(() => {}), 60 * 1000);
   }

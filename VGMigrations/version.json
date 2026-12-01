@@ -1,7 +1,17 @@
 {
-  "version": "2.9.258",
+  "version": "2.9.259",
   "releaseDate": "2026-12-01",
   "changelog": [
+    {
+      "version": "2.9.259",
+      "date": "2026-12-01",
+      "changes": [
+        "Jobs panel moved to the Home page and now fills it, replacing the old stats tiles and workload bars. The Migration overview heading line stays: pick the customer there, Refresh checks FLY now, Open AvePoint Fly as before",
+        "Quieter design: one card each for Verify, Scan and Sync with a status word (Running / Done / Not run), the running / done / failed counts (failed turns red only when above zero) and a short line per tracked job",
+        "Migrate screen: the output console is back to full width",
+        "The Home and Migrate customer pickers follow each other, and Migrate keeps its selected customer when you come back to it (it used to reset). Clicking a job-finished notification opens Home"
+      ]
+    },
     {
       "version": "2.9.258",
       "date": "2026-12-01",

@@ -16,40 +16,41 @@
     #avepointConnectionsView .mapping-area .btn-compact            { padding: 3px 8px; font-size: 12px; height: 26px; }
     #avepointConnectionsView .view-title                           { margin-bottom: 10px; }
     #avepointConnectionsView .form-actions                         { margin-top: 10px !important; padding-top: 10px !important; }
-    /* Jobs tracker panel (right of the Migrate console) */
-    .jobs-panel        { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; background: #f7f8fb; border: 1px solid #e2e5ec; border-radius: 6px; padding: 10px; box-sizing: border-box; }
-    .jobs-head         { display: flex; align-items: center; gap: 6px; }
-    .jobs-title        { font-weight: 600; font-size: 13px; color: #1f2937; }
-    .jobs-checked      { font-size: 11px; color: #6b7280; margin-right: auto; }
-    .jobs-error        { font-size: 11px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 4px; padding: 4px 6px; }
-    .jobs-box          { background: #fff; border: 1px solid #e2e5ec; border-radius: 6px; padding: 8px 10px; }
-    .jobs-box.flash    { box-shadow: 0 0 0 2px #22c55e; transition: box-shadow .3s; }
-    .jobs-box-title    { font-weight: 600; font-size: 12px; color: #374151; margin-bottom: 6px; }
-    .jobs-sub          { font-weight: 400; color: #9ca3af; }
-    .jobs-stats        { display: flex; gap: 6px; }
-    .jobs-stat         { flex: 1; text-align: center; border-radius: 4px; padding: 4px 0; background: #f3f4f6; }
-    .jobs-stat b       { display: block; font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-    .jobs-stat span    { font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
-    .jobs-stat.inprog b { color: #2563eb; }
-    .jobs-stat.done b   { color: #15803d; }
-    .jobs-stat.failed b { color: #9ca3af; }
-    .jobs-stat.failed.has b { color: #dc2626; }
-    .jobs-stat.failed.has   { background: #fef2f2; }
-    .jobs-list         { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+    /* Jobs panel (Home page) - deliberately quiet: just enough to know when to start the next stage */
+    .jobs-panel        { margin-top: 8px; font-size: 13px; color: #4b5563; }
+    .jobs-head         { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid #e5e7eb; }
+    .jobs-title        { font-weight: 600; font-size: 14px; color: #374151; }
+    .jobs-checked      { font-size: 12px; color: #9ca3af; margin-right: auto; }
+    .jobs-link         { border: 0; background: none; padding: 0; font-size: 12px; color: #9ca3af; cursor: pointer; }
+    .jobs-link:hover   { color: #374151; text-decoration: underline; }
+    .jobs-error        { font-size: 12px; color: #b91c1c; margin-bottom: 8px; }
+    .jobs-grid         { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .jobs-box          { background: #fff; border: 1px solid #eceef3; border-radius: 8px; padding: 14px 16px; transition: background .6s; }
+    .jobs-box.flash    { background: #f0fdf4; }
+    .jobs-line         { display: flex; align-items: center; gap: 8px; }
+    .jobs-dot          { width: 8px; height: 8px; border-radius: 50%; background: #d1d5db; flex-shrink: 0; }
+    .jobs-name         { font-weight: 600; color: #374151; }
+    .jobs-sub          { font-weight: 400; color: #9ca3af; font-size: 12px; margin-left: 4px; }
+    .jobs-state        { margin-left: auto; font-size: 12px; color: #9ca3af; }
+    .jobs-box.st-running .jobs-dot   { background: #60a5fa; }
+    .jobs-box.st-running .jobs-state { color: #3b82f6; }
+    .jobs-box.st-done .jobs-dot      { background: #4ade80; }
+    .jobs-box.st-done .jobs-state    { color: #16a34a; }
+    .jobs-nums         { display: flex; gap: 18px; margin: 10px 0 0 16px; color: #9ca3af; font-size: 12px; }
+    .jobs-nums b       { font-weight: 600; font-size: 15px; color: #6b7280; font-variant-numeric: tabular-nums; margin-right: 2px; }
+    .jobs-nums b.jobs-failed.has { color: #dc2626; }
+    .jobs-list         { margin: 12px 0 0 0; padding-top: 8px; border-top: 1px solid #f3f4f6; display: flex; flex-direction: column; gap: 3px; }
     .jobs-list:empty   { display: none; }
-    .jobs-row          { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #374151; border-top: 1px dashed #eceef3; padding-top: 3px; }
-    .jobs-row .who     { font-weight: 600; white-space: nowrap; }
-    .jobs-row .what    { color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-    .jobs-row .nums    { font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .jobs-row .state   { white-space: nowrap; font-weight: 600; }
-    .jobs-row .state.running  { color: #2563eb; }
-    .jobs-row .state.starting { color: #6b7280; }
-    .jobs-row .state.ok       { color: #15803d; }
-    .jobs-row .state.bad      { color: #dc2626; }
-    .jobs-row.other    { opacity: .55; }
-    .jobs-row.sel .who { color: #1d4ed8; }
-    .jobs-row .x       { cursor: pointer; color: #9ca3af; border: 0; background: none; padding: 0 2px; font-size: 12px; }
-    .jobs-row .x:hover { color: #374151; }
+    .jobs-row          { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9ca3af; }
+    .jobs-row .who     { white-space: nowrap; color: #6b7280; }
+    .jobs-row .what    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+    .jobs-row .state   { white-space: nowrap; }
+    .jobs-row .state.running  { color: #60a5fa; }
+    .jobs-row .state.ok       { color: #22c55e; }
+    .jobs-row .state.bad      { color: #ef4444; }
+    .jobs-row.sel .who { color: #374151; font-weight: 600; }
+    .jobs-row .x       { cursor: pointer; color: #d1d5db; border: 0; background: none; padding: 0 2px; font-size: 11px; }
+    .jobs-row .x:hover { color: #6b7280; }
     .workload-checkboxes { display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:7px 0 2px; }
     .workload-checkboxes label { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--color-ink); cursor:pointer; user-select:none; white-space:nowrap; }
     .workload-checkboxes input[type=checkbox] { width:14px; height:14px; margin:0; cursor:pointer; }
@@ -320,40 +321,31 @@
           </div>
         </div>
 
-        <!-- Dashboard Stats -->
-        <div class="dashboard-stats-row">
-          <div class="dashboard-stat-box">
-            <div class="stat-box-label">ITEMS IN SCOPE</div>
-            <div class="stat-box-value" id="statItemsInScope">-</div>
-            <div class="stat-box-detail" id="statItemsDetail">across 6 workloads</div>
+        <!-- Jobs: Verify / Scan / Sync for the customer picked above (live from FLY), plus every
+             tracked job started from the Migrate screen. Replaces the old stats tiles/workload bars. -->
+        <div id="jobsPanel" class="jobs-panel">
+          <div class="jobs-head">
+            <span class="jobs-title" id="jobsTitle">Select a customer above</span>
+            <span id="jobsCheckedAt" class="jobs-checked" title="FLY is checked every 3 minutes while anything is running"></span>
+            <button type="button" class="jobs-link" id="jobsClearBtn" title="Remove finished jobs from the lists">clear finished</button>
           </div>
-          <div class="dashboard-stat-box">
-            <div class="stat-box-label">COMPLETED</div>
-            <div class="stat-box-value" id="statCompleted">-</div>
-            <div class="stat-box-detail" id="statCompletedPercent">-% of scope</div>
-          </div>
-          <div class="dashboard-stat-box">
-            <div class="stat-box-label">IN PROGRESS</div>
-            <div class="stat-box-value" id="statInProgress">-</div>
-            <div class="stat-box-detail">actively migrating</div>
-          </div>
-          <div class="dashboard-stat-box dashboard-stat-attention">
-            <div class="stat-box-label">NEEDS ATTENTION</div>
-            <div class="stat-box-value" id="statNeedsAttention">-</div>
-            <div class="stat-box-detail" id="statAttentionDetail">- failed · - warnings</div>
-          </div>
-        </div>
-
-        <!-- Progress by Workload -->
-        <div class="workload-progress-section">
-          <div class="workload-section-header">
-            <h2>Progress by workload</h2>
-            <button type="button" class="btn btn-secondary btn-sm" id="openMonitorBtn">
-              📊 Open monitor
-            </button>
-          </div>
-          <div class="workload-bars" id="workloadBars">
-            <!-- Workload bars will be dynamically generated here -->
+          <div id="jobsError" class="jobs-error" style="display:none;"></div>
+          <div class="jobs-grid">
+            <div class="jobs-box" data-box="Verify">
+              <div class="jobs-line"><span class="jobs-dot"></span><span class="jobs-name">Verify</span><span class="jobs-state">–</span></div>
+              <div class="jobs-nums"><span><b data-k="InProgress">–</b> running</span><span><b data-k="Complete">–</b> done</span><span><b class="jobs-failed" data-k="Failed">–</b> failed</span></div>
+              <div class="jobs-list"></div>
+            </div>
+            <div class="jobs-box" data-box="Scan">
+              <div class="jobs-line"><span class="jobs-dot"></span><span class="jobs-name">Scan</span><span class="jobs-state">–</span></div>
+              <div class="jobs-nums"><span><b data-k="InProgress">–</b> running</span><span><b data-k="Complete">–</b> done</span><span><b class="jobs-failed" data-k="Failed">–</b> failed</span></div>
+              <div class="jobs-list"></div>
+            </div>
+            <div class="jobs-box" data-box="Sync">
+              <div class="jobs-line"><span class="jobs-dot"></span><span class="jobs-name">Sync <span class="jobs-sub">Full / Incremental</span></span><span class="jobs-state">–</span></div>
+              <div class="jobs-nums"><span><b data-k="InProgress">–</b> running</span><span><b data-k="Complete">–</b> done</span><span><b class="jobs-failed" data-k="Failed">–</b> failed</span></div>
+              <div class="jobs-list"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -943,48 +935,8 @@
             </button>
           </div>
 
-          <div id="connLogRow" style="display:flex; gap:12px; margin-top:12px; align-items:stretch;">
-            <div id="connMappingsLog" style="flex:1 1 50%; min-width:0;">
-              <pre id="connMappingsLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
-            </div>
-
-            <!-- Jobs tracker: Verify / Scan / Sync jobs started from this view, across all customers -->
-            <div id="jobsPanel" class="jobs-panel">
-              <div class="jobs-head">
-                <span class="jobs-title" id="jobsTitle">Jobs — select a customer</span>
-                <span id="jobsCheckedAt" class="jobs-checked" title="FLY is checked every 3 minutes while anything is running">Not checked yet</span>
-                <button type="button" class="btn btn-secondary btn-xs" id="jobsRefreshBtn" title="Check FLY now">⟳</button>
-                <button type="button" class="btn btn-secondary btn-xs" id="jobsClearBtn" title="Remove finished jobs from the list">Clear finished</button>
-              </div>
-              <div id="jobsError" class="jobs-error" style="display:none;"></div>
-              <div class="jobs-box" data-box="Verify">
-                <div class="jobs-box-title">✓ Verify</div>
-                <div class="jobs-stats">
-                  <div class="jobs-stat inprog"><b data-k="InProgress">0</b><span>In progress</span></div>
-                  <div class="jobs-stat done"><b data-k="Complete">0</b><span>Complete</span></div>
-                  <div class="jobs-stat failed"><b data-k="Failed">0</b><span>Failed</span></div>
-                </div>
-                <div class="jobs-list"></div>
-              </div>
-              <div class="jobs-box" data-box="Scan">
-                <div class="jobs-box-title">🔍 Scan</div>
-                <div class="jobs-stats">
-                  <div class="jobs-stat inprog"><b data-k="InProgress">0</b><span>In progress</span></div>
-                  <div class="jobs-stat done"><b data-k="Complete">0</b><span>Complete</span></div>
-                  <div class="jobs-stat failed"><b data-k="Failed">0</b><span>Failed</span></div>
-                </div>
-                <div class="jobs-list"></div>
-              </div>
-              <div class="jobs-box" data-box="Sync">
-                <div class="jobs-box-title">▶ Sync <span class="jobs-sub">(Full &amp; Incremental)</span></div>
-                <div class="jobs-stats">
-                  <div class="jobs-stat inprog"><b data-k="InProgress">0</b><span>In progress</span></div>
-                  <div class="jobs-stat done"><b data-k="Complete">0</b><span>Complete</span></div>
-                  <div class="jobs-stat failed"><b data-k="Failed">0</b><span>Failed</span></div>
-                </div>
-                <div class="jobs-list"></div>
-              </div>
-            </div>
+          <div id="connMappingsLog" style="margin-top:12px;">
+            <pre id="connMappingsLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
           </div>
         </div>
 
@@ -2702,7 +2654,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.258"></script>
+  <script src="renderer.js?v=2.9.259"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">
