@@ -1,7 +1,15 @@
 {
-  "version": "2.9.259",
+  "version": "2.9.260",
   "releaseDate": "2026-12-01",
   "changelog": [
+    {
+      "version": "2.9.260",
+      "date": "2026-12-01",
+      "changes": [
+        "Home page jobs view is now broken down by workload: one row each for Exchange, SharePoint, Teams, OneDrive, M365 Groups and Teams Chat, with Verify, Scan and Sync columns split into running / done / failed, plus a Total row. Zeros are faint, running counts are blue and failed counts are red, so failures and running jobs stand out. Workloads with no FLY project for the customer show 'no project'",
+        "Jobs started from the toolkit are listed underneath ('Started from the toolkit'), all customers, the selected one first"
+      ]
+    },
     {
       "version": "2.9.259",
       "date": "2026-12-01",

@@ -24,25 +24,33 @@
     .jobs-link         { border: 0; background: none; padding: 0; font-size: 12px; color: #9ca3af; cursor: pointer; }
     .jobs-link:hover   { color: #374151; text-decoration: underline; }
     .jobs-error        { font-size: 12px; color: #b91c1c; margin-bottom: 8px; }
-    .jobs-grid         { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .jobs-box          { background: #fff; border: 1px solid #eceef3; border-radius: 8px; padding: 14px 16px; transition: background .6s; }
-    .jobs-box.flash    { background: #f0fdf4; }
-    .jobs-line         { display: flex; align-items: center; gap: 8px; }
-    .jobs-dot          { width: 8px; height: 8px; border-radius: 50%; background: #d1d5db; flex-shrink: 0; }
-    .jobs-name         { font-weight: 600; color: #374151; }
-    .jobs-sub          { font-weight: 400; color: #9ca3af; font-size: 12px; margin-left: 4px; }
-    .jobs-state        { margin-left: auto; font-size: 12px; color: #9ca3af; }
-    .jobs-box.st-running .jobs-dot   { background: #60a5fa; }
-    .jobs-box.st-running .jobs-state { color: #3b82f6; }
-    .jobs-box.st-done .jobs-dot      { background: #4ade80; }
-    .jobs-box.st-done .jobs-state    { color: #16a34a; }
-    .jobs-nums         { display: flex; gap: 18px; margin: 10px 0 0 16px; color: #9ca3af; font-size: 12px; }
-    .jobs-nums b       { font-weight: 600; font-size: 15px; color: #6b7280; font-variant-numeric: tabular-nums; margin-right: 2px; }
-    .jobs-nums b.jobs-failed.has { color: #dc2626; }
-    .jobs-list         { margin: 12px 0 0 0; padding-top: 8px; border-top: 1px solid #f3f4f6; display: flex; flex-direction: column; gap: 3px; }
-    .jobs-list:empty   { display: none; }
-    .jobs-row          { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9ca3af; }
-    .jobs-row .who     { white-space: nowrap; color: #6b7280; }
+    .jobs-sub          { font-weight: 400; color: #9ca3af; font-size: 11px; margin-left: 4px; }
+    .jobs-table        { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid #eceef3; border-radius: 8px; overflow: hidden; font-variant-numeric: tabular-nums; }
+    .jobs-table th, .jobs-table td { padding: 9px 10px; text-align: center; border-bottom: 1px solid #f3f4f6; }
+    .jobs-table tr.grp th { font-size: 12px; font-weight: 600; color: #374151; padding-bottom: 2px; border-bottom: 0; }
+    .jobs-table tr.sub th { font-size: 10px; font-weight: 500; color: #9ca3af; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+    .jobs-table th.wl, .jobs-table td.wl { text-align: left; padding-left: 16px; width: 18%; }
+    .jobs-table td.wl  { font-weight: 600; color: #374151; }
+    /* thin divider before each stage group */
+    .jobs-table tr.grp th[data-box], .jobs-table .g { border-left: 1px solid #f0f1f4; }
+    .jobs-table tbody tr:last-child td { border-bottom: 0; }
+    .jobs-table tbody tr:hover td { background: #fafbfc; }
+    .jobs-table td     { color: #d1d5db; }                 /* zeros fade away */
+    .jobs-table td.n-run  { color: #2563eb; font-weight: 600; }
+    .jobs-table td.n-done { color: #4b5563; }
+    .jobs-table td.n-fail { color: #dc2626; font-weight: 600; background: #fef6f6; }
+    .jobs-table tr.noproj td { color: #d1d5db; }
+    .jobs-table tr.noproj td.wl { color: #b6bcc6; font-weight: 400; }
+    .jobs-table tfoot td { border-top: 1px solid #e5e7eb; border-bottom: 0; font-size: 12px; background: #fafbfc; }
+    .jobs-table tfoot td.wl { font-weight: 500; color: #6b7280; }
+    .jobs-table.flash td { background: #f0fdf4; transition: background .6s; }
+    .jobs-tracked      { margin-top: 18px; }
+    .jobs-tracked-title { font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+    .jobs-list         { display: flex; flex-direction: column; gap: 3px; }
+    .jobs-tracked:has(.jobs-list:empty) { display: none; }
+    .jobs-row          { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9ca3af; }
+    .jobs-row .who     { white-space: nowrap; color: #6b7280; min-width: 140px; }
+    .jobs-row .stage   { white-space: nowrap; color: #6b7280; min-width: 90px; }
     .jobs-row .what    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
     .jobs-row .state   { white-space: nowrap; }
     .jobs-row .state.running  { color: #60a5fa; }
@@ -330,22 +338,29 @@
             <button type="button" class="jobs-link" id="jobsClearBtn" title="Remove finished jobs from the lists">clear finished</button>
           </div>
           <div id="jobsError" class="jobs-error" style="display:none;"></div>
-          <div class="jobs-grid">
-            <div class="jobs-box" data-box="Verify">
-              <div class="jobs-line"><span class="jobs-dot"></span><span class="jobs-name">Verify</span><span class="jobs-state">–</span></div>
-              <div class="jobs-nums"><span><b data-k="InProgress">–</b> running</span><span><b data-k="Complete">–</b> done</span><span><b class="jobs-failed" data-k="Failed">–</b> failed</span></div>
-              <div class="jobs-list"></div>
-            </div>
-            <div class="jobs-box" data-box="Scan">
-              <div class="jobs-line"><span class="jobs-dot"></span><span class="jobs-name">Scan</span><span class="jobs-state">–</span></div>
-              <div class="jobs-nums"><span><b data-k="InProgress">–</b> running</span><span><b data-k="Complete">–</b> done</span><span><b class="jobs-failed" data-k="Failed">–</b> failed</span></div>
-              <div class="jobs-list"></div>
-            </div>
-            <div class="jobs-box" data-box="Sync">
-              <div class="jobs-line"><span class="jobs-dot"></span><span class="jobs-name">Sync <span class="jobs-sub">Full / Incremental</span></span><span class="jobs-state">–</span></div>
-              <div class="jobs-nums"><span><b data-k="InProgress">–</b> running</span><span><b data-k="Complete">–</b> done</span><span><b class="jobs-failed" data-k="Failed">–</b> failed</span></div>
-              <div class="jobs-list"></div>
-            </div>
+          <!-- One row per workload; Verify / Scan / Sync each split into running / done / failed -->
+          <table class="jobs-table" id="jobsTable">
+            <thead>
+              <tr class="grp">
+                <th></th>
+                <th colspan="3" data-box="Verify">Verify</th>
+                <th colspan="3" data-box="Scan">Scan</th>
+                <th colspan="3" data-box="Sync">Sync <span class="jobs-sub">Full / Incremental</span></th>
+              </tr>
+              <tr class="sub">
+                <th class="wl">Workload</th>
+                <th>running</th><th>done</th><th>failed</th>
+                <th>running</th><th>done</th><th>failed</th>
+                <th>running</th><th>done</th><th>failed</th>
+              </tr>
+            </thead>
+            <tbody id="jobsTableBody"></tbody>
+            <tfoot id="jobsTableFoot"></tfoot>
+          </table>
+
+          <div class="jobs-tracked" id="jobsTracked">
+            <div class="jobs-tracked-title">Started from the toolkit</div>
+            <div class="jobs-list" id="jobsList"></div>
           </div>
         </div>
       </div>
@@ -2654,7 +2669,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.259"></script>
+  <script src="renderer.js?v=2.9.260"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">

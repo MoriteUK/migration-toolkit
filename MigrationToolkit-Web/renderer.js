@@ -2865,7 +2865,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const jobsRefreshBtn = document.getElementById('dashboardRefreshBtn');   // Home page "Refresh"
   const jobsCustomerSelect = document.getElementById('dashboardDomainSelect');
   const jobsClearBtn   = document.getElementById('jobsClearBtn');
-  const WL_LABEL = { TeamChat: 'Teams Chat' };
+  const WL_LABEL = { TeamChat: 'Teams Chat', Groups: 'M365 Groups' };
+  // Row order on the Home page table: [FLY project suffix, label]
+  const JOB_WORKLOADS = [['Exchange', 'Exchange'], ['SharePoint', 'SharePoint'], ['Teams', 'Teams'],
+                         ['OneDrive', 'OneDrive'], ['Groups', 'M365 Groups'], ['TeamChat', 'Teams Chat']];
   const STAGE_NAME = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full', IncrementalMigration: 'Incremental' };
   let lastJobStates = {};
 
@@ -2889,52 +2892,65 @@ document.addEventListener('DOMContentLoaded', () => {
     jobsError.style.display = err ? '' : 'none';
     jobsError.textContent = err ? `Last check failed: ${err}` : '';
 
-    for (const boxEl of jobsPanel.querySelectorAll('.jobs-box')) {
-      const box = boxEl.dataset.box;
-      const boxJobs = jobs.filter(j => j.box === box);
-      // Box totals = the selected customer only ("–" until its first check comes back)
-      const tot = cust && cust[box] ? cust[box] : null;
-      for (const b of boxEl.querySelectorAll('.jobs-nums b')) b.textContent = tot ? (tot[b.dataset.k] ?? 0) : '–';
-      boxEl.querySelector('.jobs-failed').classList.toggle('has', !!(tot && tot.Failed > 0));
-      // One-word status so it's obvious when the next stage can start
-      const stEl = boxEl.querySelector('.jobs-state');
-      boxEl.classList.remove('st-running', 'st-done');
-      if (!tot)                                  stEl.textContent = cust?.loading ? '…' : '–';
-      else if (tot.InProgress > 0)               { stEl.textContent = 'Running'; boxEl.classList.add('st-running'); }
-      else if (tot.Complete + tot.Failed > 0)    { stEl.textContent = 'Done';    boxEl.classList.add('st-done'); }
-      else                                       stEl.textContent = 'Not run';
+    // ---- Table: one row per workload, Verify / Scan / Sync x running / done / failed ----
+    const tbody = document.getElementById('jobsTableBody');
+    const tfoot = document.getElementById('jobsTableFoot');
+    const BOXES = ['Verify', 'Scan', 'Sync'];
+    const cell = (v, kind, first) => {
+      if (v === null || v === undefined) return `<td${first ? ' class="g"' : ''}>–</td>`;
+      const cls = [first ? 'g' : '', v > 0 ? ({ run: 'n-run', done: 'n-done', fail: 'n-fail' }[kind]) : ''].filter(Boolean).join(' ');
+      return `<td${cls ? ` class="${cls}"` : ''}>${v > 0 ? v : '0'}</td>`;
+    };
+    const cells = (c) => BOXES.map(b => {
+      const s = c ? c[b] : null;
+      return cell(s ? s.InProgress : null, 'run', true) + cell(s ? s.Complete : null, 'done') + cell(s ? s.Failed : null, 'fail');
+    }).join('');
 
-      // Lines: every tracked job (so other customers' running jobs stay visible), selected customer first
-      boxEl.querySelector('.jobs-list').innerHTML = boxJobs
-        .sort((a, b) => ((b.prefix === sel) - (a.prefix === sel)) || ((b.requestedAt || 0) - (a.requestedAt || 0)))
-        .map(j => {
-          const c = j.counts;
-          // Kept short - the numbers are in the tooltip
-          let st, cls;
-          if (j.state === 'starting')          { st = 'starting…'; cls = 'starting'; }
-          else if (j.state === 'running')      { st = 'running'; cls = 'running'; }
-          else if (j.state === 'start-failed') { st = 'not started'; cls = 'bad'; }
-          else                                 { st = `done ${fmtTime(j.finishedAt)}` + ((c && c.Failed) ? ` · ${c.Failed} failed` : ''); cls = (c && c.Failed) ? 'bad' : 'ok'; }
-          const wl = (j.workloads || []).map(w => WL_LABEL[w] || w).join(', ');
-          const tip = `${j.prefix} · ${STAGE_NAME[j.stage] || j.stage} · ${wl}` +
-                      (j.startedAt ? ` · started ${fmtTime(j.startedAt)}` : '') +
-                      (c ? `\nIn progress ${c.InProgress}, Complete ${c.Complete}, Failed ${c.Failed}` + (c.Stopped ? `, Stopped ${c.Stopped}` : '') : '') +
-                      (j.message ? `\n${j.message}` : '');
-          const canDismiss = j.state !== 'starting';
-          return `<div class="jobs-row${j.prefix === sel ? ' sel' : ' other'}" title="${esc(tip)}">
-              <span class="who">${esc(j.prefix)}</span>
-              <span class="what">${esc(box === 'Sync' ? (STAGE_NAME[j.stage] + ' · ') : '')}${esc(wl)}</span>
-              <span class="state ${cls}">${esc(st)}</span>
-              ${canDismiss ? `<button class="x" data-dismiss="${esc(j.id)}" title="Remove from list">✕</button>` : ''}
-            </div>`;
-        }).join('');
-
-      // Flash the box when one of its jobs has just finished
-      if (boxJobs.some(j => j.state === 'finished' && lastJobStates[j.id] === 'running')) {
-        boxEl.classList.add('flash');
-        setTimeout(() => boxEl.classList.remove('flash'), 4000);
-      }
+    if (!sel) {
+      tbody.innerHTML = `<tr class="noproj"><td class="wl" colspan="10">Pick a customer above to see its jobs</td></tr>`;
+      tfoot.innerHTML = '';
+    } else {
+      const wls = cust?.Workloads || null;
+      tbody.innerHTML = JOB_WORKLOADS.map(([key, label]) => {
+        const w = wls ? wls[key] : null;
+        if (w && !w.Found) {
+          return `<tr class="noproj" title="No '${esc(sel)} - ${esc(key)}' project in FLY"><td class="wl">${esc(label)}</td><td class="g" colspan="9">no project</td></tr>`;
+        }
+        const tip = w?.Error ? ` title="${esc(w.Error)}"` : '';
+        return `<tr${tip}><td class="wl">${esc(label)}</td>${cells(w)}</tr>`;
+      }).join('');
+      tfoot.innerHTML = cust && cust.Verify ? `<tr><td class="wl">Total</td>${cells(cust)}</tr>` : '';
     }
+
+    // Flash the table when one of the selected customer's jobs has just finished
+    if (jobs.some(j => j.prefix === sel && j.state === 'finished' && lastJobStates[j.id] === 'running')) {
+      const t = document.getElementById('jobsTable');
+      t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 4000);
+    }
+
+    // ---- Jobs started from the toolkit (all customers, selected first) ----
+    document.getElementById('jobsList').innerHTML = [...jobs]
+      .sort((a, b) => ((b.prefix === sel) - (a.prefix === sel)) || ((b.requestedAt || 0) - (a.requestedAt || 0)))
+      .map(j => {
+        const c = j.counts;
+        let st, cls;
+        if (j.state === 'starting')          { st = 'starting…'; cls = 'starting'; }
+        else if (j.state === 'running')      { st = 'running'; cls = 'running'; }
+        else if (j.state === 'start-failed') { st = 'not started'; cls = 'bad'; }
+        else                                 { st = `done ${fmtTime(j.finishedAt)}` + ((c && c.Failed) ? ` · ${c.Failed} failed` : ''); cls = (c && c.Failed) ? 'bad' : 'ok'; }
+        const wl = (j.workloads || []).map(w => WL_LABEL[w] || w).join(', ');
+        const tip = `${j.prefix} · ${STAGE_NAME[j.stage] || j.stage} · ${wl}` +
+                    (j.startedAt ? ` · started ${fmtTime(j.startedAt)}` : '') +
+                    (c ? `\nIn progress ${c.InProgress}, Complete ${c.Complete}, Failed ${c.Failed}` + (c.Stopped ? `, Stopped ${c.Stopped}` : '') : '') +
+                    (j.message ? `\n${j.message}` : '');
+        return `<div class="jobs-row${j.prefix === sel ? ' sel' : ''}" title="${esc(tip)}">
+            <span class="who">${esc(j.prefix)}</span>
+            <span class="stage">${esc(STAGE_NAME[j.stage] || j.stage)}</span>
+            <span class="what">${esc(wl)}</span>
+            <span class="state ${cls}">${esc(st)}</span>
+            ${j.state !== 'starting' ? `<button class="x" data-dismiss="${esc(j.id)}" title="Remove from list">✕</button>` : ''}
+          </div>`;
+      }).join('');
     lastJobStates = Object.fromEntries(jobs.map(j => [j.id, j.state]));
   }
 

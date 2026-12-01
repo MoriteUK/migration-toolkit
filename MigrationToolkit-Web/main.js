@@ -199,8 +199,9 @@ function parseJobStatus(output) {
   return JSON.parse(line).Projects || {};
 }
 
+// Totals per stage, plus the per-workload breakdown the Home page table shows
 function sumCustomer(prefix, projects) {
-  const out = {};
+  const out = { Workloads: {} };
   for (const box of ['Verify', 'Scan', 'Sync']) {
     const c = { InProgress: 0, Complete: 0, Failed: 0, Stopped: 0 };
     for (const w of ALL_WORKLOADS) {
@@ -208,6 +209,12 @@ function sumCustomer(prefix, projects) {
       if (s) for (const k of Object.keys(c)) c[k] += s[k] || 0;
     }
     out[box] = c;
+  }
+  for (const w of ALL_WORKLOADS) {
+    const p = projects[`${prefix}|${w}`];
+    out.Workloads[w] = p
+      ? { Found: !!p.Found, Error: p.Error || '', Verify: p.Verify, Scan: p.Scan, Sync: p.Sync }
+      : { Found: false };
   }
   return out;
 }
