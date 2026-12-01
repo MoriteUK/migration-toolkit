@@ -1,7 +1,14 @@
 {
-  "version": "2.9.260",
+  "version": "2.9.261",
   "releaseDate": "2026-12-01",
   "changelog": [
+    {
+      "version": "2.9.261",
+      "date": "2026-12-01",
+      "changes": [
+        "Fixed: Home page jobs table showed 0 for successfully verified mappings (e.g. Andar Software Exchange showed 0 instead of 91 verified). FLY reports a finished Verification with status code 9, which the status check wasn't counting; it now counts as done"
+      ]
+    },
     {
       "version": "2.9.260",
       "date": "2026-12-01",

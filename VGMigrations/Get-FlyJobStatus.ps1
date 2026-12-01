@@ -10,7 +10,7 @@
     Exchange follow-on steps 4 and 6+ that run after it):
 
       InProgress = In queue / In queue with priority / In progress  (stageStatus 1, 2, 3)
-      Complete   = Finished or Finished with exceptions             (stageStatus 4, 5)
+      Complete   = Finished or Finished with exceptions             (stageStatus 4, 5, 9)
       Failed     = Failed only                                      (stageStatus 6)
       Stopped    = Stopped                                          (stageStatus 7)
 
@@ -80,7 +80,9 @@ foreach ($t in ($Targets -split ',' | ForEach-Object { $_.Trim() } | Where-Objec
                 if (-not $k) { continue }
                 switch ([int]$m.stageStatus) {
                     { $_ -in 1, 2, 3 } { $entry[$k].InProgress++ }
-                    { $_ -in 4, 5 }    { $entry[$k].Complete++ }
+                    # 9 is what FLY reports for a finished Verification (Fly.Client's own
+                    # Get-FlyMappingStageStatus shows 9 as 'Finished', though its enum calls it NewlyCreated)
+                    { $_ -in 4, 5, 9 } { $entry[$k].Complete++ }
                     6                  { $entry[$k].Failed++ }
                     7                  { $entry[$k].Stopped++ }
                 }
