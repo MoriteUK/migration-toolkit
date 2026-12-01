@@ -150,8 +150,197 @@ function executePowerShellScript(scriptName, args = []) {
   });
 }
 
+// ---------------------------------------------------------------------------------------------
+// Jobs tracker - Verify / Pre-Scan / Full / Incremental started from the Migrate view.
+//
+// Starting a stage only asks FLY to queue the work (Start-FlyMigrationStage.ps1 returns in about a
+// minute) - the jobs then run on AvePoint's side. Each start runs in its own background pwsh (not
+// currentPsProcess), so several customers can be started back to back. Every started stage becomes a
+// job in %APPDATA%\FlyMigration\jobs.json; while any job is running, Get-FlyJobStatus.ps1 polls FLY
+// (one connection for all of them) and counts each job's mappings by stage. When nothing is left
+// queued or in progress the job is marked finished and a Windows notification is shown.
+// ---------------------------------------------------------------------------------------------
+const JOBS_FILE      = path.join(process.env.APPDATA || '', 'FlyMigration', 'jobs.json');
+const JOB_POLL_MS    = 3 * 60 * 1000;   // how often to check FLY while jobs are running
+const JOB_GRACE_MS   = 2 * 60 * 1000;   // don't call a job finished until FLY has had time to queue it
+const ALL_WORKLOADS  = ['Exchange', 'OneDrive', 'SharePoint', 'Teams', 'TeamChat', 'Groups'];
+const STAGE_BOX      = { Verify: 'Verify', PreScan: 'Scan', FullMigration: 'Sync', IncrementalMigration: 'Sync' };
+const STAGE_LABEL    = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full sync', IncrementalMigration: 'Incremental sync' };
+
+let jobs = [];
+let jobsTimer = null;
+let jobsPolling = false;
+let jobsLastCheck = null;
+let jobsLastError = '';
+
+function loadJobs() {
+  try { jobs = JSON.parse(require('fs').readFileSync(JOBS_FILE, 'utf8')); if (!Array.isArray(jobs)) jobs = []; }
+  catch { jobs = []; }
+  // A start that was mid-flight when the app closed never reported which workloads it started
+  for (const j of jobs) if (j.state === 'starting') { j.state = 'running'; j.startedAt = j.startedAt || Date.now(); }
+}
+
+function saveJobs() {
+  try {
+    const fs = require('fs');
+    fs.mkdirSync(path.dirname(JOBS_FILE), { recursive: true });
+    fs.writeFileSync(JOBS_FILE, JSON.stringify(jobs, null, 2));
+  } catch (e) { console.error('saveJobs failed:', e.message); }
+}
+
+function jobsState() {
+  return {
+    jobs, polling: jobsPolling, lastCheck: jobsLastCheck, error: jobsLastError,
+    nextCheck: jobsTimer && jobs.some(j => j.state === 'running') ? (jobsLastCheck || Date.now()) + JOB_POLL_MS : null
+  };
+}
+
+function broadcastJobs() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('jobs-updated', jobsState());
+}
+
+function ensureJobsTimer() {
+  const anyRunning = jobs.some(j => j.state === 'running');
+  if (anyRunning && !jobsTimer) jobsTimer = setInterval(pollJobs, JOB_POLL_MS);
+  if (!anyRunning && jobsTimer) { clearInterval(jobsTimer); jobsTimer = null; }
+}
+
+function notifyJobFinished(job) {
+  const { Notification } = require('electron');
+  const c = job.counts || {};
+  const title = `${job.prefix} – ${STAGE_LABEL[job.stage] || job.stage} finished`;
+  const body  = `${c.Complete || 0} complete, ${c.Failed || 0} failed` +
+                (c.Stopped ? `, ${c.Stopped} stopped` : '') + ` (${job.workloads.join(', ')})`;
+  try {
+    if (Notification.isSupported()) {
+      const n = new Notification({ title, body, icon: path.join(__dirname, 'public', 'icon.ico') });
+      n.on('click', () => {
+        if (!mainWindow) return;
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show(); mainWindow.focus();
+        mainWindow.webContents.send('jobs-focus');
+      });
+      n.show();
+    }
+  } catch (e) { console.error('Notification failed:', e.message); }
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) mainWindow.flashFrame(true);
+}
+
+async function pollJobs() {
+  const running = jobs.filter(j => j.state === 'running');
+  if (running.length === 0 || jobsPolling) { ensureJobsTimer(); return; }
+  jobsPolling = true; broadcastJobs();
+  try {
+    const targets = [...new Set(running.flatMap(j => j.workloads.map(w => `${j.prefix}|${w}`)))];
+    const result = await executePowerShellScript('Get-FlyJobStatus.ps1', ['-Targets', targets.join(',')]);
+    const line = result.output.trim().split(/\r?\n/).reverse().find(l => l.trim().startsWith('{'));
+    const projects = JSON.parse(line).Projects || {};
+    const now = Date.now();
+    for (const j of running) {
+      const c = { InProgress: 0, Complete: 0, Failed: 0, Stopped: 0 };
+      for (const w of j.workloads) {
+        const p = projects[`${j.prefix}|${w}`];
+        const s = p && p[j.box];
+        if (s) for (const k of Object.keys(c)) c[k] += s[k] || 0;
+      }
+      j.counts = c;
+      j.checkedAt = now;
+      if (c.InProgress === 0 && now - j.startedAt >= JOB_GRACE_MS) {
+        j.state = 'finished';
+        j.finishedAt = now;
+        notifyJobFinished(j);
+      }
+    }
+    jobsLastError = '';
+  } catch (e) {
+    jobsLastError = (e && (e.error || e.message)) ? String(e.error || e.message).split(/\r?\n/).find(l => l.trim()) || 'Status check failed' : 'Status check failed';
+  } finally {
+    jobsPolling = false;
+    jobsLastCheck = Date.now();
+    saveJobs();
+    ensureJobsTimer();
+    broadcastJobs();
+  }
+}
+
+function startStageJob(event, { prefix, stage, workloads }) {
+  if (!prefix || !STAGE_BOX[stage]) return { success: false, error: 'Customer and stage are required.' };
+  const box = STAGE_BOX[stage];
+  if (jobs.some(j => j.state === 'starting' && j.prefix === prefix && j.stage === stage)) {
+    return { success: false, error: `${STAGE_LABEL[stage]} for ${prefix} is already being started.` };
+  }
+  const wanted = (Array.isArray(workloads) && workloads.length) ? workloads : ALL_WORKLOADS;
+  const job = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    prefix, stage, box, workloads: wanted.slice(), state: 'starting',
+    requestedAt: Date.now(), startedAt: null, counts: null, message: ''
+  };
+  jobs.push(job); saveJobs(); broadcastJobs();
+
+  const args = ['-CustomerPrefix', prefix, '-Stage', stage];
+  if (Array.isArray(workloads) && workloads.length) args.push('-Workloads', workloads.join(','));
+  const ps = spawn('pwsh.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(PS_SCRIPT_PATH, 'Start-FlyMigrationStage.ps1'), ...args], { cwd: PS_SCRIPT_PATH });
+  const logFile = openScriptLog('Start-FlyMigrationStage.ps1');
+  logFile.write(`Args: ${args.join(' ')}\n\n`);
+
+  let all = '';
+  let partial = '';
+  const send = (text) => {
+    logFile.write(text);
+    all += text;
+    partial += text;
+    const lines = partial.split(/\r?\n/);
+    partial = lines.pop();
+    if (lines.length && !event.sender.isDestroyed()) {
+      event.sender.send('stage-output', lines.map(l => `[${prefix}] ${l}`).join('\n') + '\n');
+    }
+  };
+  ps.stdout.on('data', d => send(d.toString()));
+  ps.stderr.on('data', d => send(d.toString()));
+
+  const finish = (code, errMsg) => {
+    if (partial && !event.sender.isDestroyed()) event.sender.send('stage-output', `[${prefix}] ${partial}\n`);
+    logFile.write(`\n=== Exit code: ${code} ===\n`); logFile.end();
+    // Workloads FLY accepted ("✓ Verify started for Exchange") or that were already running
+    const clean = all.replace(/\x1b\[[0-9;]*m/g, '');
+    const started = new Set();
+    for (const m of clean.matchAll(/started for (\w+)\s*$/gm)) started.add(m[1]);
+    for (const m of clean.matchAll(/(\w+) skipped .{0,8}mappings already in progress/gm)) started.add(m[1]);
+    if (started.size > 0) {
+      // A newer run of the same box for the same customer replaces the older one
+      jobs = jobs.filter(o => !(o !== job && o.prefix === prefix && o.box === box && o.state === 'running'));
+      job.workloads = [...started];
+      job.state = 'running';
+      job.startedAt = Date.now();
+      job.message = '';
+    } else {
+      job.state = 'start-failed';
+      job.finishedAt = Date.now();
+      const lastErr = clean.split(/\r?\n/).map(l => l.trim()).filter(l => /error|fail|warn|not found|skipp/i.test(l)).pop();
+      job.message = errMsg || lastErr || `Nothing was started (exit ${code})`;
+    }
+    saveJobs(); ensureJobsTimer(); broadcastJobs();
+  };
+  ps.on('close', code => finish(code));
+  ps.on('error', err => finish(-1, err.message));
+  return { success: true, id: job.id };
+}
+
 // Register IPC Handlers
 function registerIPCHandlers() {
+  ipcMain.handle('start-stage', async (event, opts) => startStageJob(event, opts || {}));
+  ipcMain.handle('get-jobs', async () => jobsState());
+  ipcMain.handle('refresh-jobs', async () => { await pollJobs(); return jobsState(); });
+  ipcMain.handle('dismiss-job', async (event, id) => {
+    jobs = jobs.filter(j => j.id !== id || j.state === 'starting');
+    saveJobs(); ensureJobsTimer(); broadcastJobs(); return jobsState();
+  });
+  ipcMain.handle('clear-finished-jobs', async () => {
+    jobs = jobs.filter(j => j.state === 'running' || j.state === 'starting');
+    saveJobs(); broadcastJobs(); return jobsState();
+  });
+
   ipcMain.handle('launch-script', async (event, scriptName, args = []) => {
     const launchLog = openScriptLog(`launch_${scriptName}`);
     try {
@@ -649,8 +838,14 @@ function registerIPCHandlers() {
 
 // App lifecycle
 app.whenReady().then(() => {
+  // Windows toast notifications need an AppUserModelID; in dev (npm start) it must be the exe path
+  app.setAppUserModelId(app.isPackaged ? 'com.morite.migrationtoolkit' : process.execPath);
+  loadJobs();
   registerIPCHandlers();
   createWindow();
+  // Jobs still running when the app was last closed: check them shortly after start-up
+  ensureJobsTimer();
+  if (jobs.some(j => j.state === 'running')) setTimeout(pollJobs, 15 * 1000);
 });
 
 app.on('window-all-closed', () => {

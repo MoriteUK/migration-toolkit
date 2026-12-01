@@ -1174,6 +1174,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       dashboardTimer = null;
     }
   }
+  // switchView() is top-level and can't see this scope - expose it for the navigate-away check
+  window.stopDashboardAutoRefresh = stopDashboardAutoRefresh;
 
   if (dashboardRefreshBtn) {
     dashboardRefreshBtn.addEventListener('click', refreshDashboard);
@@ -1914,8 +1916,11 @@ function fitConnectionsLog() {
     const top     = logPre.getBoundingClientRect().top;
     const content = document.querySelector('.content');
     const padBot  = content ? (parseInt(getComputedStyle(content).paddingBottom) || 40) : 40;
-    const height  = window.innerHeight - top - padBot;
-    logPre.style.height = Math.max(80, height) + 'px';
+    const height  = Math.max(80, window.innerHeight - top - padBot);
+    logPre.style.height = height + 'px';
+    // Running jobs panel sits beside the console - same height, scrolls on its own
+    const jobsPanel = document.getElementById('jobsPanel');
+    if (jobsPanel) jobsPanel.style.height = height + 'px';
   });
 }
 
@@ -2121,7 +2126,7 @@ function switchView(viewName) {
 
   // Stop dashboard auto-refresh when navigating away from dashboard
   if (viewName !== 'dashboard') {
-    stopDashboardAutoRefresh();
+    window.stopDashboardAutoRefresh?.();
   }
 }
 
@@ -2838,35 +2843,122 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Verify / Pre-Scan / Full / Incremental start in the BACKGROUND (main.js start-stage): the button
+  // frees up straight away so the next customer can be started, output lines arrive tagged
+  // "[prefix]" on stage-output, and the job appears in the Running jobs panel on the right.
   async function runMigrationStage(stage, label, btn, originalLabel) {
     const prefix = psCustomerPrefix?.value?.trim();
     if (!prefix) { alert('Please select a customer first.'); return; }
 
-    btn.disabled = true;
-    btn.textContent = `${label}…`;
-    showConnLog(true);
-    appendConnLog(`=== ${label} — ${prefix} ===\n\n`);
+    // Only pass workloads when a non-empty subset is explicitly ticked; otherwise the PS script
+    // runs all workloads and skips any projects that don't exist.
+    const selected = getSelectedWorkloads();
+    const workloads = (selected.length > 0 && selected.length < connWorkloadDefs.length) ? selected : [];
 
-    window.electronAPI.onPsOutput(appendConnLog);
+    btn.disabled = true;   // brief guard against a double-click only
+    showConnLog(false);
+    appendConnLog(`\n=== ${label} — ${prefix} — starting in the background (you can start another customer now) ===\n`);
     try {
-      const args = ['-CustomerPrefix', prefix, '-Stage', stage];
-      // Only pass -Workloads when a non-empty subset is explicitly ticked;
-      // if nothing (or everything) is ticked, let the PS script run all workloads
-      // and skip any projects that don't exist automatically.
-      const selected = getSelectedWorkloads();
-      if (selected.length > 0 && selected.length < connWorkloadDefs.length) {
-        args.push('-Workloads', selected.join(','));
-      }
-      const result = await runStreamingScript('Start-FlyMigrationStage.ps1', args);
-      appendConnLog(result.success ? `\n✓ Done\n` : `\n✗ Failed (exit ${result.code})\n`);
-      appendConnLog('\n=== Finished ===\n');
+      const r = await window.electronAPI.startStage({ prefix, stage, workloads });
+      if (!r.success) appendConnLog(`[${prefix}] ✗ ${r.error}\n`);
     } catch (err) {
-      appendConnLog(`\nError: ${err.message || err}\n`);
+      appendConnLog(`[${prefix}] ✗ ${err.message || err}\n`);
     } finally {
-      window.electronAPI.offPsOutput();
-      btn.disabled = false;
-      btn.textContent = originalLabel;
+      setTimeout(() => { btn.disabled = false; btn.textContent = originalLabel; }, 1500);
     }
+  }
+
+  window.electronAPI.onStageOutput?.((text) => { showConnLog(false); appendConnLog(text); });
+
+  // ---- Running jobs panel ----
+  const jobsPanel     = document.getElementById('jobsPanel');
+  const jobsCheckedAt = document.getElementById('jobsCheckedAt');
+  const jobsError     = document.getElementById('jobsError');
+  const jobsRefreshBtn = document.getElementById('jobsRefreshBtn');
+  const jobsClearBtn   = document.getElementById('jobsClearBtn');
+  const WL_LABEL = { TeamChat: 'Teams Chat' };
+  const STAGE_NAME = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full', IncrementalMigration: 'Incremental' };
+  let lastJobStates = {};
+
+  const fmtTime = (ms) => ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+  function renderJobs(state) {
+    if (!jobsPanel || !state) return;
+    const jobs = state.jobs || [];
+
+    if (state.polling) jobsCheckedAt.textContent = 'Checking FLY…';
+    else if (state.lastCheck) jobsCheckedAt.textContent = `Checked ${fmtTime(state.lastCheck)}` + (state.nextCheck ? ` · next ${fmtTime(state.nextCheck)}` : '');
+    else jobsCheckedAt.textContent = jobs.some(j => j.state === 'running') ? 'First check in a few minutes' : 'Nothing running';
+    jobsRefreshBtn.disabled = !!state.polling;
+
+    jobsError.style.display = state.error ? '' : 'none';
+    jobsError.textContent = state.error ? `Last check failed: ${state.error}` : '';
+
+    for (const boxEl of jobsPanel.querySelectorAll('.jobs-box')) {
+      const box = boxEl.dataset.box;
+      const boxJobs = jobs.filter(j => j.box === box);
+      // Totals: running jobs plus finished ones still on the list
+      const tot = { InProgress: 0, Complete: 0, Failed: 0 };
+      for (const j of boxJobs) {
+        if (!j.counts) continue;
+        tot.InProgress += j.counts.InProgress || 0;
+        tot.Complete   += j.counts.Complete || 0;
+        tot.Failed     += j.counts.Failed || 0;
+      }
+      for (const b of boxEl.querySelectorAll('.jobs-stat b')) b.textContent = tot[b.dataset.k];
+      boxEl.querySelector('.jobs-stat.failed').classList.toggle('has', tot.Failed > 0);
+
+      boxEl.querySelector('.jobs-list').innerHTML = boxJobs
+        .sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0))
+        .map(j => {
+          const c = j.counts;
+          const nums = c ? `${c.InProgress} / ${c.Complete} / <span style="color:${c.Failed ? '#dc2626' : 'inherit'}">${c.Failed}</span>` : '';
+          let st, cls;
+          if (j.state === 'starting')          { st = 'Starting…'; cls = 'starting'; }
+          else if (j.state === 'running')      { st = c ? 'Running' : 'Queued'; cls = 'running'; }
+          else if (j.state === 'start-failed') { st = 'Not started'; cls = 'bad'; }
+          else                                 { st = (c && c.Failed) ? `Finished ${fmtTime(j.finishedAt)} ⚠` : `Finished ${fmtTime(j.finishedAt)} ✓`; cls = (c && c.Failed) ? 'bad' : 'ok'; }
+          const wl = (j.workloads || []).map(w => WL_LABEL[w] || w).join(', ');
+          const tip = `${j.prefix} · ${STAGE_NAME[j.stage] || j.stage} · ${wl}` +
+                      (j.startedAt ? ` · started ${fmtTime(j.startedAt)}` : '') +
+                      (c ? `\nIn progress ${c.InProgress}, Complete ${c.Complete}, Failed ${c.Failed}` + (c.Stopped ? `, Stopped ${c.Stopped}` : '') : '') +
+                      (j.message ? `\n${j.message}` : '');
+          const canDismiss = j.state !== 'starting';
+          return `<div class="jobs-row" title="${esc(tip)}">
+              <span class="who">${esc(j.prefix)}</span>
+              <span class="what">${esc(box === 'Sync' ? (STAGE_NAME[j.stage] + ' · ') : '')}${esc(wl)}</span>
+              <span class="nums">${nums}</span>
+              <span class="state ${cls}">${esc(st)}</span>
+              ${canDismiss ? `<button class="x" data-dismiss="${esc(j.id)}" title="Remove from list">✕</button>` : ''}
+            </div>`;
+        }).join('');
+
+      // Flash the box when one of its jobs has just finished
+      if (boxJobs.some(j => j.state === 'finished' && lastJobStates[j.id] === 'running')) {
+        boxEl.classList.add('flash');
+        setTimeout(() => boxEl.classList.remove('flash'), 4000);
+      }
+    }
+    lastJobStates = Object.fromEntries(jobs.map(j => [j.id, j.state]));
+  }
+
+  if (jobsPanel) {
+    jobsPanel.addEventListener('click', async (e) => {
+      const id = e.target?.dataset?.dismiss;
+      if (id) renderJobs(await window.electronAPI.dismissJob(id));
+    });
+    jobsRefreshBtn?.addEventListener('click', async () => {
+      jobsRefreshBtn.disabled = true;
+      jobsCheckedAt.textContent = 'Checking FLY…';
+      renderJobs(await window.electronAPI.refreshJobs());
+    });
+    jobsClearBtn?.addEventListener('click', async () => renderJobs(await window.electronAPI.clearFinishedJobs()));
+    window.electronAPI.onJobsUpdated?.(renderJobs);
+    window.electronAPI.onJobsFocus?.(() => switchView('avepoint-connections'));
+    window.electronAPI.getJobs?.().then(renderJobs).catch(() => {});
+    // Keep "Checked hh:mm · next hh:mm" honest without waiting for the next poll
+    setInterval(() => window.electronAPI.getJobs?.().then(renderJobs).catch(() => {}), 60 * 1000);
   }
 
   if (psVerifyBtn) {
@@ -2970,7 +3062,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (el) el.value = '';
       });
       if (connMappingsLogPre) connMappingsLogPre.textContent = '';
-      if (connMappingsLog)    connMappingsLog.style.display = 'none';
     });
   }
 

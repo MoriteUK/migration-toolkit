@@ -1,7 +1,17 @@
 {
-  "version": "2.9.256",
-  "releaseDate": "2026-11-30",
+  "version": "2.9.257",
+  "releaseDate": "2026-12-01",
   "changelog": [
+    {
+      "version": "2.9.257",
+      "date": "2026-12-01",
+      "changes": [
+        "Migrate screen: Verify, Pre-Scan, Full and Incremental now start in the background, so you can start the next customer straight away instead of waiting. Console lines are tagged with the customer name",
+        "New Running jobs panel beside the console (console is now half width): Verify, Scan and Sync (Full + Incremental) boxes, each showing In progress / Complete / Failed totals (exceptions count as complete) and one line per customer",
+        "FLY is checked every 3 minutes while jobs are running; when a customer's job finishes you get a Windows notification. Tracked jobs are saved in %APPDATA%\\FlyMigration\\jobs.json and re-checked after an app restart",
+        "Fixed: every screen change logged a 'stopDashboardAutoRefresh is not defined' error in DevTools"
+      ]
+    },
     {
       "version": "2.9.256",
       "date": "2026-11-30",

@@ -61,6 +61,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Open a file or folder with its default handler
   openPath: (filePath) => ipcRenderer.invoke('open-path', filePath),
 
+  // Jobs tracker: start a stage in the background, read/refresh/dismiss tracked jobs
+  startStage: (opts) => ipcRenderer.invoke('start-stage', opts),
+  getJobs: () => ipcRenderer.invoke('get-jobs'),
+  refreshJobs: () => ipcRenderer.invoke('refresh-jobs'),
+  dismissJob: (id) => ipcRenderer.invoke('dismiss-job', id),
+  clearFinishedJobs: () => ipcRenderer.invoke('clear-finished-jobs'),
+  onJobsUpdated: (callback) => ipcRenderer.on('jobs-updated', (event, state) => callback(state)),
+  onJobsFocus: (callback) => ipcRenderer.on('jobs-focus', () => callback()),
+  onStageOutput: (callback) => ipcRenderer.on('stage-output', (event, text) => callback(text)),
+
   // { started, current } toolkit version of the running main process vs version.json on disk
   appBuild: () => ipcRenderer.invoke('app-build')
 });
