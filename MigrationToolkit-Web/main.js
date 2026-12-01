@@ -188,8 +188,50 @@ function saveJobs() {
   } catch (e) { console.error('saveJobs failed:', e.message); }
 }
 
+// The panel's three boxes show the customer picked in the Migrate dropdown: live counts across all
+// six of that customer's projects (whether or not the job was started from the toolkit).
+let selectedPrefix = '';
+const customerStatus = {};   // prefix -> { Verify, Scan, Sync, checkedAt, loading, error }
+
+function parseJobStatus(output) {
+  const line = String(output || '').trim().split(/\r?\n/).reverse().find(l => l.trim().startsWith('{'));
+  if (!line) throw new Error('No status returned by Get-FlyJobStatus.ps1');
+  return JSON.parse(line).Projects || {};
+}
+
+function sumCustomer(prefix, projects) {
+  const out = {};
+  for (const box of ['Verify', 'Scan', 'Sync']) {
+    const c = { InProgress: 0, Complete: 0, Failed: 0, Stopped: 0 };
+    for (const w of ALL_WORKLOADS) {
+      const s = projects[`${prefix}|${w}`]?.[box];
+      if (s) for (const k of Object.keys(c)) c[k] += s[k] || 0;
+    }
+    out[box] = c;
+  }
+  return out;
+}
+
+async function fetchCustomerStatus(prefix) {
+  if (!prefix) return;
+  const cs = customerStatus[prefix] || (customerStatus[prefix] = {});
+  if (cs.loading) return;
+  cs.loading = true; broadcastJobs();
+  try {
+    const targets = ALL_WORKLOADS.map(w => `${prefix}|${w}`).join(',');
+    const result = await executePowerShellScript('Get-FlyJobStatus.ps1', ['-Targets', targets]);
+    Object.assign(cs, sumCustomer(prefix, parseJobStatus(result.output)), { checkedAt: Date.now(), error: '' });
+  } catch (e) {
+    cs.error = String((e && (e.error || e.message)) || 'Status check failed').split(/\r?\n/).find(l => l.trim()) || 'Status check failed';
+  } finally {
+    cs.loading = false; broadcastJobs();
+  }
+}
+
 function jobsState() {
   return {
+    selected: selectedPrefix,
+    customer: selectedPrefix ? (customerStatus[selectedPrefix] || null) : null,
     jobs, polling: jobsPolling, lastCheck: jobsLastCheck, error: jobsLastError,
     nextCheck: jobsTimer && jobs.some(j => j.state === 'running') ? (jobsLastCheck || Date.now()) + JOB_POLL_MS : null
   };
@@ -231,11 +273,19 @@ async function pollJobs() {
   if (running.length === 0 || jobsPolling) { ensureJobsTimer(); return; }
   jobsPolling = true; broadcastJobs();
   try {
-    const targets = [...new Set(running.flatMap(j => j.workloads.map(w => `${j.prefix}|${w}`)))];
+    // Same call also refreshes the selected customer's boxes (all six of its workloads)
+    const sel = selectedPrefix;
+    const targets = [...new Set([
+      ...running.flatMap(j => j.workloads.map(w => `${j.prefix}|${w}`)),
+      ...(sel ? ALL_WORKLOADS.map(w => `${sel}|${w}`) : [])
+    ])];
     const result = await executePowerShellScript('Get-FlyJobStatus.ps1', ['-Targets', targets.join(',')]);
-    const line = result.output.trim().split(/\r?\n/).reverse().find(l => l.trim().startsWith('{'));
-    const projects = JSON.parse(line).Projects || {};
+    const projects = parseJobStatus(result.output);
     const now = Date.now();
+    if (sel) {
+      const cs = customerStatus[sel] || (customerStatus[sel] = {});
+      Object.assign(cs, sumCustomer(sel, projects), { checkedAt: now, error: '' });
+    }
     for (const j of running) {
       const c = { InProgress: 0, Complete: 0, Failed: 0, Stopped: 0 };
       for (const w of j.workloads) {
@@ -331,7 +381,19 @@ function startStageJob(event, { prefix, stage, workloads }) {
 function registerIPCHandlers() {
   ipcMain.handle('start-stage', async (event, opts) => startStageJob(event, opts || {}));
   ipcMain.handle('get-jobs', async () => jobsState());
-  ipcMain.handle('refresh-jobs', async () => { await pollJobs(); return jobsState(); });
+  ipcMain.handle('refresh-jobs', async () => {
+    if (jobs.some(j => j.state === 'running')) await pollJobs();   // also covers the selected customer
+    else await fetchCustomerStatus(selectedPrefix);
+    return jobsState();
+  });
+  ipcMain.handle('select-jobs-customer', async (event, prefix) => {
+    selectedPrefix = String(prefix || '').trim();
+    const cs = customerStatus[selectedPrefix];
+    // Re-use counts less than a minute old; otherwise fetch (in the background - the panel
+    // shows "Loading…" and updates via jobs-updated when it lands)
+    if (selectedPrefix && (!cs || !cs.checkedAt || Date.now() - cs.checkedAt > 60 * 1000)) fetchCustomerStatus(selectedPrefix);
+    return jobsState();
+  });
   ipcMain.handle('dismiss-job', async (event, id) => {
     jobs = jobs.filter(j => j.id !== id || j.state === 'starting');
     saveJobs(); ensureJobsTimer(); broadcastJobs(); return jobsState();

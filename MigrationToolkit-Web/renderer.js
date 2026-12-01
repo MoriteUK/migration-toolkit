@@ -2873,6 +2873,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---- Running jobs panel ----
   const jobsPanel     = document.getElementById('jobsPanel');
   const jobsCheckedAt = document.getElementById('jobsCheckedAt');
+  const jobsTitle     = document.getElementById('jobsTitle');
   const jobsError     = document.getElementById('jobsError');
   const jobsRefreshBtn = document.getElementById('jobsRefreshBtn');
   const jobsClearBtn   = document.getElementById('jobsClearBtn');
@@ -2886,31 +2887,31 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderJobs(state) {
     if (!jobsPanel || !state) return;
     const jobs = state.jobs || [];
+    const sel  = state.selected || '';
+    const cust = state.customer;   // live counts for the selected customer, all six workloads
 
-    if (state.polling) jobsCheckedAt.textContent = 'Checking FLY…';
+    jobsTitle.textContent = sel ? `Jobs — ${sel}` : 'Jobs — select a customer';
+    if (state.polling || cust?.loading) jobsCheckedAt.textContent = 'Checking FLY…';
+    else if (cust?.checkedAt) jobsCheckedAt.textContent = `Checked ${fmtTime(cust.checkedAt)}` + (state.nextCheck ? ` · next ${fmtTime(state.nextCheck)}` : '');
     else if (state.lastCheck) jobsCheckedAt.textContent = `Checked ${fmtTime(state.lastCheck)}` + (state.nextCheck ? ` · next ${fmtTime(state.nextCheck)}` : '');
-    else jobsCheckedAt.textContent = jobs.some(j => j.state === 'running') ? 'First check in a few minutes' : 'Nothing running';
-    jobsRefreshBtn.disabled = !!state.polling;
+    else jobsCheckedAt.textContent = sel ? '' : 'Nothing selected';
+    jobsRefreshBtn.disabled = !!(state.polling || cust?.loading);
 
-    jobsError.style.display = state.error ? '' : 'none';
-    jobsError.textContent = state.error ? `Last check failed: ${state.error}` : '';
+    const err = cust?.error || state.error;
+    jobsError.style.display = err ? '' : 'none';
+    jobsError.textContent = err ? `Last check failed: ${err}` : '';
 
     for (const boxEl of jobsPanel.querySelectorAll('.jobs-box')) {
       const box = boxEl.dataset.box;
       const boxJobs = jobs.filter(j => j.box === box);
-      // Totals: running jobs plus finished ones still on the list
-      const tot = { InProgress: 0, Complete: 0, Failed: 0 };
-      for (const j of boxJobs) {
-        if (!j.counts) continue;
-        tot.InProgress += j.counts.InProgress || 0;
-        tot.Complete   += j.counts.Complete || 0;
-        tot.Failed     += j.counts.Failed || 0;
-      }
-      for (const b of boxEl.querySelectorAll('.jobs-stat b')) b.textContent = tot[b.dataset.k];
-      boxEl.querySelector('.jobs-stat.failed').classList.toggle('has', tot.Failed > 0);
+      // Box totals = the selected customer only ("–" until its first check comes back)
+      const tot = cust && cust[box] ? cust[box] : null;
+      for (const b of boxEl.querySelectorAll('.jobs-stat b')) b.textContent = tot ? (tot[b.dataset.k] ?? 0) : '–';
+      boxEl.querySelector('.jobs-stat.failed').classList.toggle('has', !!(tot && tot.Failed > 0));
 
+      // Lines: every tracked job (so other customers' running jobs stay visible), selected customer first
       boxEl.querySelector('.jobs-list').innerHTML = boxJobs
-        .sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0))
+        .sort((a, b) => ((b.prefix === sel) - (a.prefix === sel)) || ((b.requestedAt || 0) - (a.requestedAt || 0)))
         .map(j => {
           const c = j.counts;
           const nums = c ? `${c.InProgress} / ${c.Complete} / <span style="color:${c.Failed ? '#dc2626' : 'inherit'}">${c.Failed}</span>` : '';
@@ -2925,7 +2926,7 @@ document.addEventListener('DOMContentLoaded', () => {
                       (c ? `\nIn progress ${c.InProgress}, Complete ${c.Complete}, Failed ${c.Failed}` + (c.Stopped ? `, Stopped ${c.Stopped}` : '') : '') +
                       (j.message ? `\n${j.message}` : '');
           const canDismiss = j.state !== 'starting';
-          return `<div class="jobs-row" title="${esc(tip)}">
+          return `<div class="jobs-row${j.prefix === sel ? ' sel' : ' other'}" title="${esc(tip)}">
               <span class="who">${esc(j.prefix)}</span>
               <span class="what">${esc(box === 'Sync' ? (STAGE_NAME[j.stage] + ' · ') : '')}${esc(wl)}</span>
               <span class="nums">${nums}</span>
@@ -2956,7 +2957,11 @@ document.addEventListener('DOMContentLoaded', () => {
     jobsClearBtn?.addEventListener('click', async () => renderJobs(await window.electronAPI.clearFinishedJobs()));
     window.electronAPI.onJobsUpdated?.(renderJobs);
     window.electronAPI.onJobsFocus?.(() => switchView('avepoint-connections'));
-    window.electronAPI.getJobs?.().then(renderJobs).catch(() => {});
+    // Boxes follow the Customer dropdown
+    const selectJobsCustomer = () =>
+      window.electronAPI.selectJobsCustomer?.(psCustomerPrefix?.value?.trim() || '').then(renderJobs).catch(() => {});
+    psCustomerPrefix?.addEventListener('change', selectJobsCustomer);
+    selectJobsCustomer();
     // Keep "Checked hh:mm · next hh:mm" honest without waiting for the next poll
     setInterval(() => window.electronAPI.getJobs?.().then(renderJobs).catch(() => {}), 60 * 1000);
   }

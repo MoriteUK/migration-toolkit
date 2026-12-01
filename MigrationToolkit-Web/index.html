@@ -46,6 +46,8 @@
     .jobs-row .state.starting { color: #6b7280; }
     .jobs-row .state.ok       { color: #15803d; }
     .jobs-row .state.bad      { color: #dc2626; }
+    .jobs-row.other    { opacity: .55; }
+    .jobs-row.sel .who { color: #1d4ed8; }
     .jobs-row .x       { cursor: pointer; color: #9ca3af; border: 0; background: none; padding: 0 2px; font-size: 12px; }
     .jobs-row .x:hover { color: #374151; }
     .workload-checkboxes { display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:7px 0 2px; }
@@ -949,7 +951,7 @@
             <!-- Jobs tracker: Verify / Scan / Sync jobs started from this view, across all customers -->
             <div id="jobsPanel" class="jobs-panel">
               <div class="jobs-head">
-                <span class="jobs-title">Running jobs</span>
+                <span class="jobs-title" id="jobsTitle">Jobs — select a customer</span>
                 <span id="jobsCheckedAt" class="jobs-checked" title="FLY is checked every 3 minutes while anything is running">Not checked yet</span>
                 <button type="button" class="btn btn-secondary btn-xs" id="jobsRefreshBtn" title="Check FLY now">⟳</button>
                 <button type="button" class="btn btn-secondary btn-xs" id="jobsClearBtn" title="Remove finished jobs from the list">Clear finished</button>
@@ -2700,7 +2702,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.257"></script>
+  <script src="renderer.js?v=2.9.258"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">

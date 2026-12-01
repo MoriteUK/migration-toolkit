@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   startStage: (opts) => ipcRenderer.invoke('start-stage', opts),
   getJobs: () => ipcRenderer.invoke('get-jobs'),
   refreshJobs: () => ipcRenderer.invoke('refresh-jobs'),
+  selectJobsCustomer: (prefix) => ipcRenderer.invoke('select-jobs-customer', prefix),
   dismissJob: (id) => ipcRenderer.invoke('dismiss-job', id),
   clearFinishedJobs: () => ipcRenderer.invoke('clear-finished-jobs'),
   onJobsUpdated: (callback) => ipcRenderer.on('jobs-updated', (event, state) => callback(state)),

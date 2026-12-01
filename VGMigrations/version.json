@@ -1,7 +1,15 @@
 {
-  "version": "2.9.257",
+  "version": "2.9.258",
   "releaseDate": "2026-12-01",
   "changelog": [
+    {
+      "version": "2.9.258",
+      "date": "2026-12-01",
+      "changes": [
+        "Jobs panel boxes (Verify / Scan / Sync) now show only the customer picked in the Customer dropdown - live counts across all six of that customer's projects, fetched when you change customer and refreshed with every check. Previously they added up every tracked job across all customers",
+        "The job lines under each box still list every tracked customer (so you can see what's running elsewhere); the selected customer's lines are listed first and the others are dimmed"
+      ]
+    },
     {
       "version": "2.9.257",
       "date": "2026-12-01",
