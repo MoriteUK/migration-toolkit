@@ -40,7 +40,7 @@ try {
     $rawCfg = Get-Content $flyApiCfgPath -Raw | ConvertFrom-Json
     $apiUrl = $rawCfg.Url; $clientId = $rawCfg.ClientId
     if ($rawCfg.EncSecret) {
-        $ss = $rawCfg.EncSecret | ConvertTo-SecureString
+        $ss = ConvertTo-FlySecureSecret $rawCfg.EncSecret
         $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss)
         $clientSecret = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
         [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)

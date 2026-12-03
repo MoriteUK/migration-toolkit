@@ -25,7 +25,7 @@ try {
     $apiUrl = $rawCfg.Url
     $clientId = $rawCfg.ClientId
     if ($rawCfg.EncSecret) {
-        $secureSecret = $rawCfg.EncSecret | ConvertTo-SecureString
+        $secureSecret = ConvertTo-FlySecureSecret $rawCfg.EncSecret
         $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureSecret)
         $clientSecret = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
         [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)

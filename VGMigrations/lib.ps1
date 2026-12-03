@@ -146,6 +146,24 @@ try {
     $script:GearBitmap = $gBmp
 } catch {}
 
+# ── FLY CLIENT SECRET (v2.9.274) ──────────────────────────────────────────────
+# EncSecret in %APPDATA%\FlyMigration\config.json is DPAPI-encrypted (ConvertFrom-SecureString):
+# only the Windows account + machine that saved it can decrypt it. A config.json copied from
+# another machine (e.g. the fly-config.json Deploy-ToServer.ps1 used to ship) or saved under a
+# different Windows account fails with "Error occurred during a cryptographic operation".
+# This turns that into the actual fix.
+function ConvertTo-FlySecureSecret {
+    param([string]$EncSecret)
+    if (-not $EncSecret) { throw 'No Fly Client Secret saved. Open Settings > Config, enter the Client Secret and click Save.' }
+    try { return ($EncSecret | ConvertTo-SecureString -ErrorAction Stop) }
+    catch {
+        throw ("The saved Fly Client Secret can't be decrypted by this Windows account ($env:USERDOMAIN\$env:USERNAME on $env:COMPUTERNAME). " +
+               "Windows only lets the account and computer that saved it decrypt it, so it was saved somewhere else " +
+               "(for example a config.json copied from another machine). " +
+               "Fix: Settings > Config > enter the Fly Client Secret again > Save.")
+    }
+}
+
 # ── SHARED CONFIG ─────────────────────────────────────────────────────────────
 $script:SharedConfigPath = Join-Path $env:LOCALAPPDATA "FlyMigration\shared-config.json"
 

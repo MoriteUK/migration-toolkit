@@ -1,7 +1,15 @@
 {
-  "version": "2.9.273",
+  "version": "2.9.274",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.274",
+      "date": "2026-12-03",
+      "changes": [
+        "Clear message when the saved Fly Client Secret can't be decrypted. It is encrypted with Windows DPAPI, which only the Windows account and machine that saved it can decrypt; a config.json copied from another machine failed every FLY action with 'Error occurred during a cryptographic operation' / 'SecureStringToBSTR ... Value cannot be null'. New lib.ps1 ConvertTo-FlySecureSecret names the account and computer and says to re-enter the secret in Settings > Config. Used by Create Projects, Import Mappings, the migration stages and workflow, Stop, job status/mappings, Get-MigrationData, monitor and runner; Test Connection gives the same message",
+        "Deploy-ToServer.ps1 no longer copies the encrypted Client Secret into fly-config.json (no other machine could decrypt it) and tells you to enter it in Settings on the server"
+      ]
+    },
     {
       "version": "2.9.273",
       "date": "2026-12-03",

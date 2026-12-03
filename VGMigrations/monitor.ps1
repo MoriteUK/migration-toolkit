@@ -32,7 +32,7 @@ function Show-ProjectMonitorForm {
         if (-not (Test-Path $p)) { return $null }
         try {
             $c      = Get-Content $p -Raw | ConvertFrom-Json
-            $secure = $c.EncSecret | ConvertTo-SecureString
+            $secure = ConvertTo-FlySecureSecret $c.EncSecret
             $bstr   = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
             $plain  = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
             [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)

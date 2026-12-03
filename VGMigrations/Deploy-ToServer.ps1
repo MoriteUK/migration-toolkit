@@ -28,14 +28,16 @@ $sourceConfig = "$env:APPDATA\FlyMigration\config.json"
 $destConfig = Join-Path $destFolder "fly-config.json"
 
 if (Test-Path $sourceConfig) {
-    Copy-Item -Path $sourceConfig -Destination $destConfig -Force
-    Write-Host "  ✓ Copied Fly API config to: fly-config.json" -ForegroundColor Green
-
-    # Show content (with secret masked)
-    $config = Get-Content $sourceConfig | ConvertFrom-Json
+    # v2.9.274: copy WITHOUT EncSecret. It is DPAPI-encrypted for this Windows account on this
+    # machine, so no other machine can decrypt it - shipping it only produced "Error occurred
+    # during a cryptographic operation" on the server. Enter the secret in Settings there.
+    $config = Get-Content $sourceConfig -Raw | ConvertFrom-Json
+    $config.PSObject.Properties.Remove('EncSecret')
+    $config | ConvertTo-Json -Depth 10 | Set-Content -Path $destConfig -Encoding UTF8
+    Write-Host "  ✓ Copied Fly API config to: fly-config.json (without the Client Secret)" -ForegroundColor Green
     Write-Host "    URL: $($config.Url)" -ForegroundColor Gray
     Write-Host "    ClientId: $($config.ClientId)" -ForegroundColor Gray
-    Write-Host "    Secret: [ENCRYPTED]" -ForegroundColor Gray
+    Write-Host "    Secret: NOT copied - enter it on the server in Settings > Config (it is encrypted per machine)" -ForegroundColor Yellow
 } else {
     Write-Host "  ✗ No Fly API config found in AppData" -ForegroundColor Red
     Write-Host "    This is normal if you haven't set up Fly credentials yet" -ForegroundColor Yellow
@@ -80,7 +82,8 @@ Write-Host '     $destFolder = "$env:APPDATA\FlyMigration"' -ForegroundColor Gra
 Write-Host '     New-Item -ItemType Directory -Path $destFolder -Force' -ForegroundColor Gray
 Write-Host '     Copy-Item "fly-config.json" -Destination "$destFolder\config.json"' -ForegroundColor Gray
 Write-Host ""
-Write-Host "  3. Launch the toolkit: .\main-menu.ps1" -ForegroundColor White
+Write-Host "  3. Launch the toolkit, open Settings > Config, enter the Fly Client Secret and Save" -ForegroundColor White
+Write-Host "     (the secret is encrypted per Windows account + machine, so it can't be copied)" -ForegroundColor Gray
 Write-Host "  4. Check for updates in Settings > Config" -ForegroundColor White
 Write-Host ""
 Write-Host "See SERVER-DEPLOYMENT.md for detailed instructions." -ForegroundColor Yellow

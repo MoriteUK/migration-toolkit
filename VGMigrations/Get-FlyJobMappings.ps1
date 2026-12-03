@@ -34,7 +34,7 @@ $cfgPath = Join-Path $env:APPDATA 'FlyMigration\config.json'
 if (-not (Test-Path $cfgPath)) { Write-Error 'Fly API config not found. Configure in Settings first.'; exit 1 }
 try {
     $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
-    $clientSecret = [Net.NetworkCredential]::new('', ($cfg.EncSecret | ConvertTo-SecureString)).Password
+    $clientSecret = [Net.NetworkCredential]::new('', (ConvertTo-FlySecureSecret $cfg.EncSecret)).Password
     Import-Module Fly.Client -ErrorAction Stop
     Connect-Fly -Url $cfg.Url -ClientId $cfg.ClientId -ClientSecret $clientSecret -ErrorAction Stop | Out-Null
     $identityHost = if ($cfg.Url -match '\-gov\.') { 'identity-gov.avepointonlineservices.com' } else { 'identity.avepointonlineservices.com' }

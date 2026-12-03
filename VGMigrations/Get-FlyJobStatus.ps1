@@ -33,7 +33,7 @@ if (-not (Test-Path $cfgPath)) { Write-Error 'Fly API config not found. Configur
 
 try {
     $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
-    $clientSecret = [Net.NetworkCredential]::new('', ($cfg.EncSecret | ConvertTo-SecureString)).Password
+    $clientSecret = [Net.NetworkCredential]::new('', (ConvertTo-FlySecureSecret $cfg.EncSecret)).Password
 } catch { Write-Error "Failed to load config: $_"; exit 1 }
 
 try {
