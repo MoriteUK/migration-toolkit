@@ -240,7 +240,8 @@ param (
     [string]$BusinessUnitId,
     [switch]$SkipPowerPlatform,      # When set, the upfront Power Platform scan is bypassed (useful for unattended/overnight runs and batch orchestration)
     [string]$OutputPath,             # Base directory for output; overrides (Get-Location) when passed from the Electron UI
-    [string]$SharePointAdminUrl      # SPO admin URL (e.g. https://tenant-admin.sharepoint.com); overrides shared config and the hardcoded default
+    [string]$SharePointAdminUrl,     # SPO admin URL (e.g. https://tenant-admin.sharepoint.com); overrides shared config and the hardcoded default
+    [string]$SourceTenant = 'ourvolaris.onmicrosoft.com'   # Tenant every sign-in goes to. Discovery always reads the SOURCE tenant - never the domain's own tenant, which is the TARGET once the domain has been added there
 )
 
 Set-StrictMode -Version Latest
@@ -1065,7 +1066,7 @@ Write-Detail "================================================"
 
 # 1. Microsoft Graph (interactive sign-in)
 if ($GraphModuleOk) {
-    Write-Log "[1/4] Connecting to Microsoft Graph (tenant: $Domain)..."
+    Write-Log "[1/4] Connecting to Microsoft Graph (source tenant: $SourceTenant)..."
     $graphScopes = @('Directory.Read.All','Group.Read.All','Sites.Read.All','Application.Read.All','User.Read.All','Device.Read.All','DeviceManagementManagedDevices.Read.All','Tasks.Read','Policy.Read.All')
 
     # NOTE: WAM avoidance now happens via the pinned Microsoft.Graph.Authentication 2.33.0 load
@@ -1079,9 +1080,11 @@ if ($GraphModuleOk) {
     [Console]::SetOut($consoleSwallowG)
     [Console]::SetError($consoleSwallowG)
     try {
-        # -TenantId directs the login prompt to the SOURCE company's tenant.
+        # -TenantId pins the sign-in to the SOURCE tenant. It used to pass the discovered domain, which
+        # resolves to whichever tenant has that domain verified - the TARGET once the domain has been
+        # added to its new tenant (v2.9.267).
         # Sign in with an account that has at least Global Reader access there.
-        Connect-MgGraph -Scopes $graphScopes -TenantId $Domain -NoWelcome
+        Connect-MgGraph -Scopes $graphScopes -TenantId $SourceTenant -NoWelcome
         [Console]::SetOut($origOutG); [Console]::SetError($origErrG)
         $GraphAvailable = $true
         Write-Log "Connected to Microsoft Graph." -Level SUCCESS
@@ -1095,7 +1098,7 @@ if ($GraphModuleOk) {
             Write-Log "Graph WAM auth failed — falling back to device-code flow." -Level WARN
             Write-Log "  When prompted, enter the code shown at https://microsoft.com/devicelogin" -Level WARN
             try {
-                Connect-MgGraph -Scopes $graphScopes -TenantId $Domain -NoWelcome -UseDeviceAuthentication
+                Connect-MgGraph -Scopes $graphScopes -TenantId $SourceTenant -NoWelcome -UseDeviceAuthentication
                 $GraphAvailable = $true
                 Write-Log "Connected to Microsoft Graph via device-code." -Level SUCCESS
             } catch {
@@ -1121,7 +1124,13 @@ if ($GraphModuleOk) {
             $ctx = Get-MgContext
             Write-Log "  Signed in as : $($ctx.Account)" -Level SUCCESS
             Write-Log "  Tenant ID    : $($ctx.TenantId)" -Level SUCCESS
-            Write-Log "  Ensure this is the SOURCE company's tenant, not your own." -Level SUCCESS
+            $orgDomains = @()
+            try { $orgDomains = @((Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/organization?$select=verifiedDomains' -OutputType PSObject).value[0].verifiedDomains.name) } catch {}
+            if ($orgDomains.Count -and -not ($orgDomains | Where-Object { $_ -ieq $SourceTenant })) {
+                Write-Log "  WRONG TENANT: signed in to a tenant whose domains are $($orgDomains -join ', ') - Discovery must run against the source tenant $SourceTenant. Stopping." -Level ERROR
+                exit 1
+            }
+            Write-Log "  Confirmed source tenant: $SourceTenant" -Level SUCCESS
         } catch {}
         try {
             $gc = [Microsoft.Graph.PowerShell.Authentication.GraphSession]::Instance.GraphHttpClient
@@ -1166,11 +1175,16 @@ $origStdErr = [Console]::Error
 [Console]::SetOut($consoleSwallow)
 [Console]::SetError($consoleSwallow)
 try {
-    # -Organization directs the connection to the source company's Exchange Online tenant.
-    Connect-ExchangeOnline -ShowBanner:$false -Organization $Domain -CommandName $exoCmds -DisableWAM -ErrorAction Stop *>$null
+    # -Organization pins the connection to the SOURCE tenant (not $Domain - see the Graph note above).
+    Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -DisableWAM -ErrorAction Stop *>$null
     [Console]::SetOut($origStdOut)
     [Console]::SetError($origStdErr)
-    Write-Log "Connected to Exchange Online (org: $Domain)." -Level SUCCESS
+    Write-Log "Connected to Exchange Online (org: $SourceTenant)." -Level SUCCESS
+    $exoDomains = @(Get-AcceptedDomain -ErrorAction SilentlyContinue | ForEach-Object { "$($_.DomainName)" })
+    if ($exoDomains.Count -and -not ($exoDomains | Where-Object { $_ -ieq $SourceTenant })) {
+        Write-Log "WRONG TENANT: Exchange Online is connected to a tenant without $SourceTenant (accepted domains: $($exoDomains -join ', ')). Discovery must run against the source tenant. Stopping." -Level ERROR
+        exit 1
+    }
 } catch {
     # Restore the real console BEFORE anything else writes (logging, device-code prompt, etc.)
     [Console]::SetOut($origStdOut)
@@ -1189,8 +1203,8 @@ try {
         Write-Log "  When prompted, enter the code shown below at https://login.microsoft.com/device" -Level WARN
         try {
             # Device-code output to the screen IS what we want here — don't suppress.
-            Connect-ExchangeOnline -ShowBanner:$false -Organization $Domain -CommandName $exoCmds -Device -ErrorAction Stop
-                    Write-Log "Connected to Exchange Online via device-code (org: $Domain)." -Level SUCCESS
+            Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -Device -ErrorAction Stop
+                    Write-Log "Connected to Exchange Online via device-code (org: $SourceTenant)." -Level SUCCESS
         } catch {
             $deviceExoMsg = $_.Exception.Message.Split([Environment]::NewLine)[0]
             if ($deviceExoMsg -match 'AADSTS1000104|AADSTS53003|blocked|Conditional Access') {
@@ -1705,7 +1719,7 @@ try {
                         Import-Module ExchangeOnlineManagement -ErrorAction Stop | Out-Null
                         $exoConnections = Get-ConnectionInformation -ErrorAction SilentlyContinue
                         if (-not $exoConnections -or @($exoConnections).Count -eq 0) {
-                            Connect-ExchangeOnline -ShowBanner:$false -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
+                            Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
                         }
                     } catch {
                         return [PSCustomObject]@{ UPN = $upn; Found = $false; Error = "EXO connect failed: $($_.Exception.Message.Split([Environment]::NewLine)[0])"; Mb = $null; Stats = $null; ArchStats = $null }
@@ -1924,7 +1938,7 @@ try {
                     Import-Module ExchangeOnlineManagement -ErrorAction Stop | Out-Null
                     $exoConnections = Get-ConnectionInformation -ErrorAction SilentlyContinue
                     if (-not $exoConnections -or @($exoConnections).Count -eq 0) {
-                        Connect-ExchangeOnline -ShowBanner:$false -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
+                        Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
                     }
                 } catch {
                     return [PSCustomObject]@{ UPN = $upn; Found = $false; Error = "EXO connect failed: $($_.Exception.Message.Split([Environment]::NewLine)[0])"; Mb = $null; Stats = $null; ArchStats = $null }

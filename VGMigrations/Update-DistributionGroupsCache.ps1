@@ -54,13 +54,15 @@ Write-Host ('=' * 40) -ForegroundColor Cyan
 Write-Host ''
 
 try { Get-ConnectionInformation -ErrorAction Stop | Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue } catch {}
-Write-Host ($PREFIX_INFO + 'Connecting to Exchange Online...') -ForegroundColor DarkGray
+# Always the SOURCE tenant: derived from the SPO admin URL this cache is keyed on (v2.9.267)
+$sourceTenant = if ($SharePointAdminUrl -match '^https://([^.]+?)-admin\.sharepoint\.com') { "$($Matches[1]).onmicrosoft.com" } else { 'ourvolaris.onmicrosoft.com' }
+Write-Host ($PREFIX_INFO + "Connecting to Exchange Online ($sourceTenant)...") -ForegroundColor DarkGray
 Write-Host ($PREFIX_WARN + 'Your default browser will open - sign in as an Exchange administrator') -ForegroundColor Yellow
 try {
     # -DisableWAM: same fix used throughout this toolkit - WAM needs a window handle this
     # headlessly-spawned process doesn't have, and device-code (its usual fallback) is blocked
     # tenant-wide by Conditional Access on baselined tenants anyway.
-    Connect-ExchangeOnline -ShowBanner:$false -DisableWAM -ErrorAction Stop
+    Connect-ExchangeOnline -ShowBanner:$false -Organization $sourceTenant -DisableWAM -ErrorAction Stop
     Write-Host ($PREFIX_OK + 'Connected') -ForegroundColor Green
 }
 catch {

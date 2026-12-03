@@ -1,7 +1,15 @@
 {
-  "version": "2.9.266",
+  "version": "2.9.267",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.267",
+      "date": "2026-12-03",
+      "changes": [
+        "Discovery always signs in to the SOURCE tenant (ourvolaris.onmicrosoft.com). M365 Discovery used to sign in to the tenant that owns the domain being discovered - the TARGET once that domain has been added to its new tenant. Graph and Exchange Online are now pinned to the source tenant, and Discovery stops with a clear 'WRONG TENANT' message if a sign-in lands anywhere else",
+        "Run Assessment, the Teams Channels and Distribution Groups cache refreshes, List Domain Team Memberships, List Team & Group Guests and Restore Team Memberships are pinned to the source tenant too (a blank Tenant ID box now means the source tenant). Override with -SourceTenant / -TenantId if ever needed"
+      ]
+    },
     {
       "version": "2.9.266",
       "date": "2026-12-03",

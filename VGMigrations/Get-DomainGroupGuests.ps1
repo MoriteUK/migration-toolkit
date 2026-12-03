@@ -33,7 +33,7 @@ param(
     [Parameter(Mandatory)][string]$Domain,
     [string]$Source = '',
     [string]$OutputCsv = '',
-    [string]$TenantId = ''
+    [string]$TenantId = 'ourvolaris.onmicrosoft.com'   # source tenant (v2.9.267)
 )
 
 $ErrorActionPreference = 'Stop'

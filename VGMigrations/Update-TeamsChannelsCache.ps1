@@ -62,12 +62,14 @@ Write-Host ''
 . (Join-Path $PSScriptRoot 'Ensure-GraphModules.ps1') -GraphModules @('Microsoft.Graph.Groups', 'Microsoft.Graph.Teams')
 
 try { Disconnect-MgGraph -ErrorAction SilentlyContinue } catch {}
-Write-Host ($PREFIX_INFO + 'Connecting to Microsoft Graph...') -ForegroundColor DarkGray
+# Always the SOURCE tenant: derived from the SPO admin URL this cache is keyed on (v2.9.267)
+$sourceTenant = if ($SharePointAdminUrl -match '^https://([^.]+?)-admin\.sharepoint\.com') { "$($Matches[1]).onmicrosoft.com" } else { 'ourvolaris.onmicrosoft.com' }
+Write-Host ($PREFIX_INFO + "Connecting to Microsoft Graph ($sourceTenant)...") -ForegroundColor DarkGray
 try {
     Connect-MgGraph -Scopes @(
         'Team.ReadBasic.All', 'Channel.ReadBasic.All', 'ChannelMember.Read.All',
         'TeamMember.Read.All', 'Group.Read.All'
-    ) -NoWelcome -ErrorAction Stop
+    ) -TenantId $sourceTenant -NoWelcome -ErrorAction Stop
     Write-Host ($PREFIX_OK + 'Connected') -ForegroundColor Green
 }
 catch {
