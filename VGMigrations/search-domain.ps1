@@ -1336,10 +1336,15 @@ try {
         Write-ChildLog "SPO module loaded but not visible via Get-Module" -Level WARN
     }
 
-    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl ... (interactive sign-in window will appear)"
+    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl -UseSystemBrowser ... (your default browser will open - sign in as SharePoint admin on the source tenant)"
     $connectStart = Get-Date
     try {
-        Connect-SPOService -Url $AdminUrl -ErrorAction Stop
+        # -UseSystemBrowser (v2.9.269): this child runs with no window of its own when Discovery is
+        # started from the app, so the plain Connect-SPOService sign-in popup can't show and the
+        # connect fails (seen as 403 Forbidden within seconds). Same fix as v2.9.119 for
+        # Provision-OneDrives.ps1 and Update-SharePointSitesCache.ps1.
+        try { Disconnect-SPOService -ErrorAction SilentlyContinue } catch {}
+        Connect-SPOService -Url $AdminUrl -UseSystemBrowser:$true -ErrorAction Stop
         $connectElapsed = ((Get-Date) - $connectStart).TotalSeconds
         Write-ChildLog ("Connected to {0} in {1:F1}s" -f $AdminUrl, $connectElapsed) -Level SUCCESS
     } catch {
@@ -2766,10 +2771,15 @@ try {
         Write-ChildLog "SPO module loaded but not visible via Get-Module" -Level WARN
     }
 
-    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl ... (interactive sign-in window will appear)"
+    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl -UseSystemBrowser ... (your default browser will open - sign in as SharePoint admin on the source tenant)"
     $connectStart = Get-Date
     try {
-        Connect-SPOService -Url $AdminUrl -ErrorAction Stop
+        # -UseSystemBrowser (v2.9.269): this child runs with no window of its own when Discovery is
+        # started from the app, so the plain Connect-SPOService sign-in popup can't show and the
+        # connect fails (seen as 403 Forbidden within seconds). Same fix as v2.9.119 for
+        # Provision-OneDrives.ps1 and Update-SharePointSitesCache.ps1.
+        try { Disconnect-SPOService -ErrorAction SilentlyContinue } catch {}
+        Connect-SPOService -Url $AdminUrl -UseSystemBrowser:$true -ErrorAction Stop
         $connectElapsed = ((Get-Date) - $connectStart).TotalSeconds
         Write-ChildLog ("Connected to {0} in {1:F1}s" -f $AdminUrl, $connectElapsed) -Level SUCCESS
     } catch {

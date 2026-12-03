@@ -1,7 +1,14 @@
 {
-  "version": "2.9.268",
+  "version": "2.9.269",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.269",
+      "date": "2026-12-03",
+      "changes": [
+        "M365 Discovery's SharePoint sign-in now opens your default browser (Connect-SPOService -UseSystemBrowser). Discovery runs from the app with no console window, so the old sign-in popup could not appear and the connect failed with 403 Forbidden within seconds, leaving Discovery on the slower Graph fallback. This is the same fix Provision OneDrives and Refresh Discovery Cache already use. Once it succeeds, tenant-sites.json is cached for 7 days and later runs skip the SharePoint sign-in."
+      ]
+    },
     {
       "version": "2.9.268",
       "date": "2026-12-03",
