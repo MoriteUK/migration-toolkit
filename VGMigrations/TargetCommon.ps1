@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
     TargetCommon.ps1 - shared plumbing for the "write it to the target" Exchange scripts
-    (New-TargetMailContacts.ps1, New-TargetSharedMailboxes.ps1, Restore-MailboxPermissions.ps1).
+    (New-TargetMailContacts.ps1, Restore-MailboxPermissions.ps1).
 
 .DESCRIPTION
     Dot-source it after the caller's param() block. Provides:

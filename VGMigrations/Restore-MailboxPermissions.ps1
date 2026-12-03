@@ -16,8 +16,7 @@
     skipped - and listed in the results CSV - when either side doesn't exist there (typically a
     delegate from another business unit who isn't migrating), or when it is already in place.
 
-    Run it after the mailboxes exist in the destination (user mailboxes migrated / licensed,
-    shared mailboxes created with Create Target Shared Mailboxes). Idempotent - safe to re-run.
+    Run it after FLY has migrated the mailboxes (user and shared) into the destination. Idempotent - safe to re-run.
     Sign in with the DESTINATION tenant admin account.
 
     Note: M365 Discovery (search-domain.ps1) does not capture permissions - point -Source at the

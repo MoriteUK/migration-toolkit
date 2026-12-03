@@ -2064,7 +2064,6 @@ function switchView(viewName) {
     'misc-domain-teams': 'miscDomainTeamsView',
     // Source → Target pages added in 2.9.265
     'target-mail-contacts': 'targetMailContactsView',
-    'target-shared-mailboxes': 'targetSharedMailboxesView',
     'target-mailbox-permissions': 'targetMailboxPermissionsView',
     'source-group-guests': 'sourceGroupGuestsView',
     'misc-invite-external': 'miscInviteExternalView',
@@ -2113,8 +2112,6 @@ function switchView(viewName) {
         loadDomainTeamsDomains();
       } else if (viewName === 'target-mail-contacts') {
         loadCustomerDropdownInto('tmcCustomer', 'Select customer...');
-      } else if (viewName === 'target-shared-mailboxes') {
-        loadCustomerDropdownInto('tsmCustomer', 'Select customer...');
       } else if (viewName === 'target-mailbox-permissions') {
         loadCustomerDropdownInto('tmpCustomer', 'Select customer...');
       } else if (viewName === 'misc-restore-proxy') {
@@ -3833,18 +3830,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!val('tmcCustomer')) return 'Please choose the customer (destination tenant).';
       const a = ['-Source', val('tmcSource'), '-CustomerPrefix', val('tmcCustomer')];
       if (ticked('tmcWhatIf')) a.push('-WhatIf');
-      return a;
-    }
-  });
-  wireStreamingPage({
-    btnId: 'tsmRunBtn', logId: 'tsmLog', script: 'New-TargetSharedMailboxes.ps1',
-    getArgs: () => {
-      if (!val('tsmSource')) return 'Please choose the Discovery folder or Assessment workbook.';
-      if (!val('tsmCustomer')) return 'Please choose the customer (destination tenant).';
-      const a = ['-Source', val('tsmSource'), '-CustomerPrefix', val('tsmCustomer')];
-      if (val('tsmMapping')) a.push('-MappingFile', val('tsmMapping'));
-      if (ticked('tsmResources')) a.push('-IncludeResources');
-      if (ticked('tsmWhatIf')) a.push('-WhatIf');
       return a;
     }
   });

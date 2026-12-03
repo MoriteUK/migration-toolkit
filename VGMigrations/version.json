@@ -1,7 +1,14 @@
 {
-  "version": "2.9.265",
+  "version": "2.9.266",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.266",
+      "date": "2026-12-03",
+      "changes": [
+        "Removed Source → Target › Create Target Shared Mailboxes (and New-TargetSharedMailboxes.ps1) - FLY creates the shared, room and equipment mailboxes on the target as part of the Exchange migration"
+      ]
+    },
     {
       "version": "2.9.265",
       "date": "2026-12-03",

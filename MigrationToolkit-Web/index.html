@@ -184,9 +184,6 @@
             <button type="button" class="sidebar-subitem" data-view="target-mail-contacts">
               <span class="sidebar-sublabel">Create Target Contacts</span><span class="st-tag st-target">T</span>
             </button>
-            <button type="button" class="sidebar-subitem" data-view="target-shared-mailboxes">
-              <span class="sidebar-sublabel">Create Target Shared Mailboxes</span><span class="st-tag st-target">T</span>
-            </button>
             <button type="button" class="sidebar-subitem" data-view="target-mailbox-permissions">
               <span class="sidebar-sublabel">Restore Mailbox Permissions</span><span class="st-tag st-target">T</span>
             </button>
@@ -1511,48 +1508,12 @@
         </div>
       </div>
 
-      <!-- Source → Target - Create Target Shared Mailboxes -->
-      <div id="targetSharedMailboxesView" class="view-container hidden">
-        <h2 class="view-title">Create Target Shared Mailboxes</h2>
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Create the Domain's Shared, Room &amp; Equipment Mailboxes in the New Tenant <span class="st-tag st-target">target</span></h3>
-          <p class="form-help">Reads the shared / room / equipment mailboxes Discovery captured from the source (05_SharedMailboxes.csv, or the Assessment workbook's "Shared Mailboxes" and "Resource Mailboxes" sheets — rows marked Migrate = No are left out) and creates any that are missing in the destination, so FLY has a mailbox to migrate into. <strong>Run it before the Full migration.</strong> Each gets the mapping file's destination address when that domain is already on the new tenant, otherwise &lt;alias&gt;@&lt;tenant&gt;.onmicrosoft.com — Restore Proxy Addresses adds the real address after cutover. No licences needed. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
-          <div class="form-group-tight">
-            <label class="form-label">Discovery / Assessment <span style="font-weight:400;color:#6B7280">(Discovery folder, Run Assessment output folder, or its -Assessment.xlsx)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="tsmSource" placeholder="Folder or workbook...">
-              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
-              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
-            </div>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Customer <span style="font-weight:400;color:#6B7280">(the destination tenant)</span></label>
-            <select class="form-input form-input-compact" id="tsmCustomer"><option value="">Select customer...</option></select>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Mapping File <span style="font-weight:400;color:#6B7280">(optional — the Fly exchange mapping file)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="tsmMapping" placeholder="e.g. mapping exchange.xlsx">
-              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx,csv">Browse</button>
-            </div>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-checkbox" style="margin-bottom:4px;"><input type="checkbox" id="tsmResources" checked><span style="font-size:12px;">Include room and equipment mailboxes</span></label>
-            <label class="form-checkbox"><input type="checkbox" id="tsmWhatIf" checked><span style="font-size:12px;">WhatIf — preview only, no changes made</span></label>
-          </div>
-          <div class="form-actions" style="margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
-            <button type="button" class="btn btn-primary btn-xs" id="tsmRunBtn">▶ Run</button>
-          </div>
-          <pre class="st-log" id="tsmLog"></pre>
-        </div>
-      </div>
-
       <!-- Source → Target - Restore Mailbox Permissions -->
       <div id="targetMailboxPermissionsView" class="view-container hidden">
         <h2 class="view-title">Restore Mailbox Permissions</h2>
         <div class="form-card form-card-compact">
           <h3 class="form-card-title">Re-grant Full Access, Send As &amp; Send on Behalf in the New Tenant <span class="st-tag st-target">target</span></h3>
-          <p class="form-help">Reads the mailbox delegation Run Assessment captured from the source (the Assessment workbook's "Mailbox Permissions" sheet — M365 Discovery doesn't capture permissions) and grants the same Full Access / Send As / Send on Behalf in the destination. Mailbox and delegate are both translated to their new addresses (mapping file first, then &lt;name&gt;@&lt;tenant&gt;.onmicrosoft.com). Grants already in place are left alone; grants whose mailbox or delegate isn't in the new tenant (e.g. someone from another business unit) are skipped and listed in the results CSV. Run it once mailboxes exist in the destination. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
+          <p class="form-help">Reads the mailbox delegation Run Assessment captured from the source (the Assessment workbook's "Mailbox Permissions" sheet — M365 Discovery doesn't capture permissions) and grants the same Full Access / Send As / Send on Behalf in the destination. Mailbox and delegate are both translated to their new addresses (mapping file first, then &lt;name&gt;@&lt;tenant&gt;.onmicrosoft.com). Grants already in place are left alone; grants whose mailbox or delegate isn't in the new tenant (e.g. someone from another business unit) are skipped and listed in the results CSV. Run it once FLY has migrated the mailboxes (user and shared) into the destination. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
           <div class="form-group-tight">
             <label class="form-label">Run Assessment output <span style="font-weight:400;color:#6B7280">(its folder or -Assessment.xlsx)</span></label>
             <div class="input-with-button">
@@ -2933,7 +2894,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.265"></script>
+  <script src="renderer.js?v=2.9.266"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">
