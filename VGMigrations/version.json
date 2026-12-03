@@ -1,7 +1,14 @@
 {
-  "version": "2.9.280",
+  "version": "2.9.281",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.281",
+      "date": "2026-12-03",
+      "changes": [
+        "Sign in to AOS opens a normal (non-automated) Edge window with its own saved profile (VGMigrations/auth/edge-profile) and only attaches to it to save the session. The Playwright-launched Edge was flagged as automated and blocked the Okta Verify / FastPass app launch, so a Microsoft -> Okta (volarisgroup.okta.com) sign-in stalled after the username with no password prompt. The kept profile lets Okta remember the device; Edge sync and background mode are off for it"
+      ]
+    },
     {
       "version": "2.9.280",
       "date": "2026-12-03",

@@ -98,11 +98,56 @@ process.on('unhandledRejection', err => {
   setTimeout(() => process.exit(97), 200);
 });
 
+// v2.9.281: the sign-in runs in a REAL Edge window (started normally, with its own saved profile in
+// auth\edge-profile) and Playwright only attaches to it to read the session. A Playwright-launched
+// Edge is flagged as automated and blocks "Open Okta Verify?" app launches, so a federated sign-in
+// (Microsoft -> Okta FastPass) stalled after the username with no password prompt. The kept profile
+// also lets Okta remember the device next time.
+function findEdge() {
+  const c = [
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+  ];
+  return c.find(p => { try { return fs.existsSync(p); } catch { return false; } });
+}
+async function openSignInBrowser(startUrl) {
+  const edge = findEdge();
+  if (!edge || HEADLESS) {
+    if (!edge) logWarn('msedge.exe not found - falling back to a Playwright-launched Edge');
+    const browser = await chromium.launch({ channel: 'msedge', headless: HEADLESS });
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(startUrl);
+    return { context, page, close: () => browser.close().catch(() => {}) };
+  }
+  const { spawn } = require('child_process');
+  const profileDir = path.join(path.dirname(STORAGE_STATE), 'edge-profile');
+  fs.mkdirSync(profileDir, { recursive: true });
+  const port = 9400 + Math.floor(Math.random() * 400);
+  logInfo(`Starting real Edge (${edge}) profile=${profileDir} port=${port}`);
+  const proc = spawn(edge, [`--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}`,
+    '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-background-mode', '--new-window', startUrl], { stdio: 'ignore' });
+  let browser = null;
+  for (let i = 0; i < 60 && !browser; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch {}
+  }
+  if (!browser) { try { proc.kill(); } catch {} throw new Error('Edge did not start for sign-in (is it blocked by policy?)'); }
+  const context = browser.contexts()[0];
+  let page = context.pages().find(p => /avepointonlineservices|okta|microsoftonline/i.test(p.url())) || context.pages()[0];
+  if (!page) { page = await context.newPage(); await page.goto(startUrl); }
+  const close = async () => {
+    try { const s = await browser.newBrowserCDPSession(); await s.send('Browser.close'); } catch {}
+    try { proc.kill(); } catch {}
+  };
+  return { context, page, close };
+}
+
 async function login() {
   logInfo('==== LOGIN MODE START ====');
-  const browser = await chromium.launch({ channel: 'msedge', headless: HEADLESS });
-  const context = await browser.newContext();
-  const page    = await context.newPage();
+  const { context, page, close: closeBrowser } = await openSignInBrowser(FLY_URL);
+  const browser = { close: closeBrowser };
 
   // v2.9.280 diagnostics: record every page the sign-in goes through (no query strings - they carry
   // tokens), any popup windows, and a screenshot every 15 s, so a sign-in that stalls can be seen.
@@ -117,8 +162,7 @@ async function login() {
   const shotTimer = setInterval(shot, 15_000);
   emit({ event: 'info', message: `Sign-in log: ${LOG_FILE}` });
 
-  emit({ event: 'info', message: 'Opening Fly portal - please complete Microsoft SSO sign-in.' });
-  await page.goto(FLY_URL);
+  emit({ event: 'info', message: 'Edge has opened the AvePoint sign-in - sign in as you normally do (Okta Verify prompts included).' });
 
   try {
     // v2.9.277: wait for the SIGNED-IN portal (its Dashboard button - the same check create mode
@@ -126,7 +170,7 @@ async function login() {
     // sign-in, so the old URL wait finished at once, saved an unsigned session and closed the
     // browser while the sign-in box was still on screen.
     await page.locator('button[aria-label="Dashboard"]').first()
-      .waitFor({ state: 'visible', timeout: 5 * 60 * 1000 });
+      .waitFor({ state: 'visible', timeout: Math.max(1, parseInt(process.env.FLY_LOGIN_TIMEOUT_MIN, 10) || 5) * 60 * 1000 });
     await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => {});
     logInfo(`Signed in - portal dashboard visible (${page.url()})`);
   } catch (err) {
@@ -148,7 +192,7 @@ async function login() {
     await page.waitForTimeout(3000); // let any SSO redirect start
     // v2.9.277: if it is on a Microsoft sign-in page, give the user time to finish it
     // (up to 5 min) instead of saving a half-signed-in session.
-    const onAuth = u => /login\.microsoftonline\.com|login\.microsoft\.com|login\.live\.com/i.test(u);
+    const onAuth = u => /login.microsoftonline.com|login.microsoft.com|login.live.com|okta.com|identity.avepointonlineservices.com/i.test(u);
     if (onAuth(page.url())) {
       emit({ event: 'info', message: 'Finish the sign-in for the AOS management portal in the browser...' });
       await page.waitForURL(u => /www\.avepointonlineservices\.com/i.test(u.toString()) && !onAuth(u.toString()), { timeout: 300_000 });
