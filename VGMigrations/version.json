@@ -1,7 +1,14 @@
 {
-  "version": "2.9.278",
+  "version": "2.9.279",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.279",
+      "date": "2026-12-03",
+      "changes": [
+        "Brought back v2.9.253 on top of the rewind: AOS Setup buttons failed with 'window.electronAPI.saveSharedConfig is not a function' because preload.js did not expose getSharedConfig/saveSharedConfig/showSaveDialog (the main-process handlers were always there)"
+      ]
+    },
     {
       "version": "2.9.278",
       "date": "2026-12-03",
