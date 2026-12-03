@@ -782,12 +782,25 @@ async function setup() {
   }
 
   const browser = await chromium.launch({ channel: 'msedge', headless: HEADLESS });
+
   const context = await browser.newContext({ storageState: STORAGE_STATE });
   const page    = await context.newPage();
 
   page.on('pageerror',     err => logWarn(`page error: ${err.message}`));
   page.on('console',       msg => { if (msg.type() === 'error') logWarn(`console: ${msg.text()}`); });
   page.on('requestfailed', req => logWarn(`req failed: ${req.method()} ${req.url()}`));
+
+  // Diagnostics (v2.9.273): every window the portal opens - where it goes, how long it stays
+  context.on('page', p => {
+    const t0 = Date.now();
+    logStep(`[window] opened ${p.url() || 'about:blank'}`);
+    p.on('framenavigated', f => { if (f === p.mainFrame()) logStep(`[window] -> ${f.url().split('?')[0]}`); });
+    p.on('close', () => {
+      const s = (Date.now() - t0) / 1000;
+      logStep(`[window] closed after ${s.toFixed(1)}s`);
+      if (s < 8) logWarn(`[window] closed by itself after ${s.toFixed(1)}s - too quick for a person; it probably signed in automatically with a cached account`);
+    });
+  });
 
   // Verify session is alive
   logStep('navigating to dashboard to verify session');
@@ -801,6 +814,17 @@ async function setup() {
     await browser.close();
     process.exit(5);
   }
+
+  // v2.9.273: now that the AOS session is up, drop the Microsoft sign-in cookies. The saved
+  // session comes from signing in to AOS with YOUR account, so those cookies made every
+  // consent window sign in silently as you (not the target tenant admin) and close before
+  // you could type. Without them Microsoft asks who to sign in as. AvePoint's own cookies
+  // (identity/fly.avepointonlineservices.com) are untouched, so the portal stays signed in.
+  const msCookieDomain = /(^|\.)login\.(microsoftonline|microsoft|live)\.com$|(^|\.)account\.live\.com$/i;
+  const beforeCount = (await context.cookies()).length;
+  await context.clearCookies({ domain: msCookieDomain });
+  const afterCount = (await context.cookies()).length;
+  logStep(`cleared ${beforeCount - afterCount} Microsoft sign-in cookie(s) - consent windows will ask who to sign in as`);
 
   for (const task of tasks) {
     logTask(`${task.id} STARTED tenant="${task.tenantDisplayName}"`);

@@ -1,7 +1,15 @@
 {
-  "version": "2.9.272",
+  "version": "2.9.273",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.273",
+      "date": "2026-12-03",
+      "changes": [
+        "AOS Setup: Microsoft sign-in/consent windows no longer sign in silently and close. The setup browser opens with the saved AOS session from Sign in to AOS, which includes YOUR Microsoft sign-in cookies; each consent window reused them, signed in as you instead of the target tenant admin, and closed before you could type (v2.9.272's longer wait couldn't help). After confirming the AOS session, fly-connector.js now clears the login.microsoftonline.com / login.live.com cookies from the browser, so Microsoft asks who to sign in as; AvePoint's own cookies are kept, so the portal stays signed in",
+        "run.log now records every window the portal opens: the pages it visits, how long it stays open, and a warning when one closes too quickly for a person to have used it"
+      ]
+    },
     {
       "version": "2.9.272",
       "date": "2026-12-03",
