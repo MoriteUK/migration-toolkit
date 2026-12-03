@@ -1,7 +1,15 @@
 {
-  "version": "2.9.279",
+  "version": "2.9.280",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.280",
+      "date": "2026-12-03",
+      "changes": [
+        "Sign in to AOS diagnostics: run.log (VGMigrations/logs/login_<date>/) now lists every page the sign-in goes through and any popup windows, and login-latest.png beside it is refreshed every 15 s, so a sign-in that stalls can be seen; a timeout names the last page",
+        "Aos-SignIn.ps1 no longer tells you to close the browser yourself - it closes on its own once the AvePoint dashboard has loaded"
+      ]
+    },
     {
       "version": "2.9.279",
       "date": "2026-12-03",

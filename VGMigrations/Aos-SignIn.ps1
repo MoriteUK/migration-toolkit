@@ -27,7 +27,8 @@ if (-not (Test-Path $connector)) {
 Write-Host "AOS Sign-In" -ForegroundColor Cyan
 Write-Host "═══════════════════════════════" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "A browser window will open. Complete Microsoft SSO, then close the browser." -ForegroundColor Yellow
+Write-Host "A browser window will open. Sign in to AvePoint with your own AvePoint account (you have 5 minutes)." -ForegroundColor Yellow
+Write-Host "Don't close the browser yourself - it closes on its own once the AvePoint dashboard has loaded." -ForegroundColor Yellow
 Write-Host ""
 
 & $node.Source $connector --mode=login

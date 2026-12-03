@@ -104,6 +104,19 @@ async function login() {
   const context = await browser.newContext();
   const page    = await context.newPage();
 
+  // v2.9.280 diagnostics: record every page the sign-in goes through (no query strings - they carry
+  // tokens), any popup windows, and a screenshot every 15 s, so a sign-in that stalls can be seen.
+  const shortUrl = u => { try { const x = new URL(u); return x.host + x.pathname; } catch { return String(u).slice(0, 120); } };
+  const watch = (p, tag) => {
+    p.on('framenavigated', f => { if (f === p.mainFrame()) logInfo(`[${tag}] -> ${shortUrl(f.url())}`); });
+    p.on('close', () => logInfo(`[${tag}] closed`));
+  };
+  watch(page, 'main');
+  context.on('page', p => { logInfo(`[popup] opened ${shortUrl(p.url())}`); watch(p, 'popup'); });
+  const shot = () => page.screenshot({ path: path.join(RUN_DIR, 'login-latest.png') }).catch(() => {});
+  const shotTimer = setInterval(shot, 15_000);
+  emit({ event: 'info', message: `Sign-in log: ${LOG_FILE}` });
+
   emit({ event: 'info', message: 'Opening Fly portal - please complete Microsoft SSO sign-in.' });
   await page.goto(FLY_URL);
 
@@ -117,8 +130,10 @@ async function login() {
     await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => {});
     logInfo(`Signed in - portal dashboard visible (${page.url()})`);
   } catch (err) {
-    logError(`Login timeout: ${err.message}`);
-    emit({ event: 'error', message: 'Timed out waiting for sign-in.' });
+    clearInterval(shotTimer);
+    await shot();
+    logError(`Login timeout: ${err.message} (last page: ${shortUrl(page.url())})`);
+    emit({ event: 'error', message: `Timed out waiting for sign-in. Last page: ${shortUrl(page.url())}. Screenshot: ${path.join(RUN_DIR, 'login-latest.png')}` });
     await browser.close();
     process.exit(2);
   }
@@ -144,6 +159,7 @@ async function login() {
     logWarn(`AOS portal visit failed: ${err.message}`);
   }
 
+  clearInterval(shotTimer);
   await context.storageState({ path: STORAGE_STATE });
   emit({ event: 'login-ok', message: `Session persisted to ${STORAGE_STATE}` });
   await browser.close();
