@@ -312,11 +312,28 @@ foreach ($team in $teams) {
 }
 
 # ── Write CSV ─────────────────────────────────────────────────────────────────
-$rows = $rows | Sort-Object TeamDisplayName, Scope, ChannelName, UserDisplayName
+$rows = @($rows | Sort-Object TeamDisplayName, Scope, ChannelName, UserDisplayName)
+if ($rows.Count -eq 0) {
+    Log ""
+    Log "None of the $($domainUsers.Count) user(s) in @$Domain is a member of any Team - no CSV written."
+    exit 0
+}
 $rows | Export-Csv -Path $OutputCsv -NoTypeInformation -Encoding UTF8
 
-$teamCount = ($rows | Select-Object -ExpandProperty TeamId -Unique).Count
-$userCount = ($rows | Where-Object { $_.UserId } | Select-Object -ExpandProperty UserId -Unique).Count
+# Per-user summary in the output, so the answer is readable without opening the CSV
+Log ""
+Log "=== Teams per user ==="
+$rows | Group-Object { if ($_.UserPrincipalName) { $_.UserPrincipalName } elseif ($_.UserMail) { $_.UserMail } else { $_.UserDisplayName } } |
+    Sort-Object Name | ForEach-Object {
+        $teamRows = @($_.Group | Where-Object Scope -eq 'Team')
+        $chanRows = @($_.Group | Where-Object Scope -eq 'Channel')
+        Log "$($_.Name)  ($($teamRows.Count) team(s)$(if ($chanRows.Count) { ", $($chanRows.Count) private/shared channel(s)" }))"
+        foreach ($r in $teamRows) { Log "    $($r.TeamDisplayName)  [$($r.Role)]$(if ($r.TeamArchived) { ' (archived)' })" }
+        foreach ($r in $chanRows) { Log "    $($r.TeamDisplayName) / $($r.ChannelName)  [$($r.ChannelType), $($r.Role)]" }
+    }
+
+$teamCount = @($rows | Select-Object -ExpandProperty TeamId -Unique).Count
+$userCount = @($rows | Where-Object { $_.UserId } | Select-Object -ExpandProperty UserId -Unique).Count
 Log ""
 Log "=== Complete ==="
 Log "Rows written : $($rows.Count)"

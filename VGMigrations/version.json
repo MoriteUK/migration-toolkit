@@ -1,7 +1,15 @@
 {
-  "version": "2.9.263",
-  "releaseDate": "2026-12-01",
+  "version": "2.9.264",
+  "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.264",
+      "date": "2026-12-03",
+      "changes": [
+        "Misc Scripts > List Domain Team Memberships: lists every Team (and private/shared channel) that users in a chosen domain belong to in the source tenant, with their role, to a CSV - so the same access can be granted again after the accounts migrate (the CSV feeds Post Migration > Restore Team Memberships). Runs the existing Get-DomainTeamMemberships.ps1, which wasn't on any screen before",
+        "Get-DomainTeamMemberships.ps1 now prints a per-user summary of their Teams and roles, and says so plainly (no empty CSV) when nobody in the domain is in any Team"
+      ]
+    },
     {
       "version": "2.9.263",
       "date": "2026-12-01",

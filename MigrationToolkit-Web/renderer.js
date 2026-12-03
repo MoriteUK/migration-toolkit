@@ -1800,6 +1800,26 @@ async function loadCustomerDropdownInto(selectId, placeholderText) {
   }
 }
 
+// Misc Scripts > List Domain Team Memberships: suggest each customer's domain (Settings > Customers)
+async function loadDomainTeamsDomains() {
+  try {
+    const list = document.getElementById('domainTeamsDomainList');
+    if (!list) return;
+    const cfg = await window.electronAPI.getConfig();
+    const customers = (cfg?.config?.Customers || []).filter(c => c.Domain)
+      .sort((a, b) => (a.Prefix || '').localeCompare(b.Prefix || ''));
+    list.innerHTML = '';
+    customers.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.Domain;
+      o.label = c.Prefix || '';
+      list.appendChild(o);
+    });
+  } catch (err) {
+    console.error('loadDomainTeamsDomains failed:', err);
+  }
+}
+
 async function loadDLExternalSendersTenants() {
   try {
     const tenantSelect = document.getElementById('dlExternalSendersTenant');
@@ -2041,6 +2061,7 @@ function switchView(viewName) {
     'misc-baseline-status': 'miscBaselineStatusView',
     'misc-onedrive': 'miscOneDriveView',
     'misc-teams': 'miscTeamsView',
+    'misc-domain-teams': 'miscDomainTeamsView',
     'misc-invite-external': 'miscInviteExternalView',
     'misc-deduplicate': 'miscDeduplicateView',
     'misc-purge-spo':     'miscPurgeSpoView',
@@ -2083,6 +2104,8 @@ function switchView(viewName) {
         loadOneDriveTenants();
       } else if (viewName === 'misc-dl-external-senders') {
         loadDLExternalSendersTenants();
+      } else if (viewName === 'misc-domain-teams') {
+        loadDomainTeamsDomains();
       } else if (viewName === 'misc-restore-proxy') {
         loadRestoreProxyCustomers();
       } else if (viewName === 'post-migration-team-memberships') {
@@ -3748,6 +3771,53 @@ document.addEventListener('DOMContentLoaded', () => {
         window.electronAPI.offPsOutput();
         restoreProxyRunBtn.disabled = false;
         restoreProxyRunBtn.textContent = '▶ Run';
+      }
+    });
+  }
+
+  // ── Misc Scripts - List Domain Team Memberships ─────────────────────────────
+  const domainTeamsRunBtn = document.getElementById('domainTeamsRunBtn');
+  if (domainTeamsRunBtn) {
+    const openCsvBtn = document.getElementById('domainTeamsOpenCsvBtn');
+    let lastCsv = '';
+    openCsvBtn?.addEventListener('click', () => { if (lastCsv) window.electronAPI.openFile(lastCsv); });
+
+    domainTeamsRunBtn.addEventListener('click', async () => {
+      const domain   = document.getElementById('domainTeamsDomain').value.trim().replace(/^@/, '');
+      const user     = document.getElementById('domainTeamsUser').value.trim();
+      const output   = document.getElementById('domainTeamsOutput').value.trim();
+      const tenantId = document.getElementById('domainTeamsTenantId').value.trim();
+      const stdChans = document.getElementById('domainTeamsStdChannels').checked;
+      if (!domain) { alert('Please enter or pick a domain.'); return; }
+
+      const logPre = document.getElementById('domainTeamsLogPre');
+      logPre.textContent = '';
+      lastCsv = '';
+      openCsvBtn?.classList.add('hidden');
+      domainTeamsRunBtn.disabled = true;
+      domainTeamsRunBtn.textContent = 'Running…';
+
+      const args = ['-Domain', domain];
+      if (user)     args.push('-User', user);
+      if (output)   args.push('-OutputCsv', output);
+      if (tenantId) args.push('-TenantId', tenantId);
+      if (stdChans) args.push('-IncludeStandardChannels');
+
+      window.electronAPI.onPsOutput((text) => {
+        logPre.textContent += text;
+        logPre.scrollTop = logPre.scrollHeight;
+      });
+      try {
+        const result = await runStreamingScript('Get-DomainTeamMemberships.ps1', args);
+        logPre.textContent += result.success ? '\n✓ Done\n' : `\n✗ Failed (exit ${result.code})\n`;
+        const m = logPre.textContent.match(/^\S+ CSV : (.+\.csv)\s*$/m);
+        if (result.success && m) { lastCsv = m[1].trim(); openCsvBtn?.classList.remove('hidden'); }
+      } catch (err) {
+        logPre.textContent += `\nError: ${err.message || err}\n`;
+      } finally {
+        window.electronAPI.offPsOutput();
+        domainTeamsRunBtn.disabled = false;
+        domainTeamsRunBtn.textContent = '▶ List Memberships';
       }
     });
   }
