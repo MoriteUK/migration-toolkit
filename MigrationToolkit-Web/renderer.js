@@ -2062,6 +2062,11 @@ function switchView(viewName) {
     'misc-onedrive': 'miscOneDriveView',
     'misc-teams': 'miscTeamsView',
     'misc-domain-teams': 'miscDomainTeamsView',
+    // Source → Target pages added in 2.9.265
+    'target-mail-contacts': 'targetMailContactsView',
+    'target-shared-mailboxes': 'targetSharedMailboxesView',
+    'target-mailbox-permissions': 'targetMailboxPermissionsView',
+    'source-group-guests': 'sourceGroupGuestsView',
     'misc-invite-external': 'miscInviteExternalView',
     'misc-deduplicate': 'miscDeduplicateView',
     'misc-purge-spo':     'miscPurgeSpoView',
@@ -2104,8 +2109,14 @@ function switchView(viewName) {
         loadOneDriveTenants();
       } else if (viewName === 'misc-dl-external-senders') {
         loadDLExternalSendersTenants();
-      } else if (viewName === 'misc-domain-teams') {
+      } else if (viewName === 'misc-domain-teams' || viewName === 'source-group-guests') {
         loadDomainTeamsDomains();
+      } else if (viewName === 'target-mail-contacts') {
+        loadCustomerDropdownInto('tmcCustomer', 'Select customer...');
+      } else if (viewName === 'target-shared-mailboxes') {
+        loadCustomerDropdownInto('tsmCustomer', 'Select customer...');
+      } else if (viewName === 'target-mailbox-permissions') {
+        loadCustomerDropdownInto('tmpCustomer', 'Select customer...');
       } else if (viewName === 'misc-restore-proxy') {
         loadRestoreProxyCustomers();
       } else if (viewName === 'post-migration-team-memberships') {
@@ -3774,6 +3785,93 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  // ── Source → Target pages (2.9.265): one runner for the four new script pages ──
+  // getArgs() returns the script's argument list, or a string to show as a validation alert.
+  function wireStreamingPage({ btnId, logId, script, getArgs, csvBtnId }) {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    const logPre = document.getElementById(logId);
+    const csvBtn = csvBtnId ? document.getElementById(csvBtnId) : null;
+    const label = btn.textContent;
+    let lastCsv = '';
+    csvBtn?.addEventListener('click', () => { if (lastCsv) window.electronAPI.openFile(lastCsv); });
+
+    btn.addEventListener('click', async () => {
+      const args = getArgs();
+      if (typeof args === 'string') { alert(args); return; }
+      logPre.textContent = '';
+      lastCsv = '';
+      csvBtn?.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+      window.electronAPI.onPsOutput((text) => {
+        logPre.textContent += text;
+        logPre.scrollTop = logPre.scrollHeight;
+      });
+      try {
+        const result = await runStreamingScript(script, args);
+        logPre.textContent += result.success ? '\n✓ Done\n' : `\n✗ Failed (exit ${result.code})\n`;
+        const m = logPre.textContent.match(/^\S+ CSV : (.+\.csv)\s*$/m);
+        if (csvBtn && result.success && m) { lastCsv = m[1].trim(); csvBtn.classList.remove('hidden'); }
+      } catch (err) {
+        logPre.textContent += `\nError: ${err.message || err}\n`;
+      } finally {
+        window.electronAPI.offPsOutput();
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    });
+  }
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  const ticked = (id) => !!document.getElementById(id)?.checked;
+
+  wireStreamingPage({
+    btnId: 'tmcRunBtn', logId: 'tmcLog', script: 'New-TargetMailContacts.ps1',
+    getArgs: () => {
+      if (!val('tmcSource')) return 'Please choose the Discovery folder or Assessment workbook.';
+      if (!val('tmcCustomer')) return 'Please choose the customer (destination tenant).';
+      const a = ['-Source', val('tmcSource'), '-CustomerPrefix', val('tmcCustomer')];
+      if (ticked('tmcWhatIf')) a.push('-WhatIf');
+      return a;
+    }
+  });
+  wireStreamingPage({
+    btnId: 'tsmRunBtn', logId: 'tsmLog', script: 'New-TargetSharedMailboxes.ps1',
+    getArgs: () => {
+      if (!val('tsmSource')) return 'Please choose the Discovery folder or Assessment workbook.';
+      if (!val('tsmCustomer')) return 'Please choose the customer (destination tenant).';
+      const a = ['-Source', val('tsmSource'), '-CustomerPrefix', val('tsmCustomer')];
+      if (val('tsmMapping')) a.push('-MappingFile', val('tsmMapping'));
+      if (ticked('tsmResources')) a.push('-IncludeResources');
+      if (ticked('tsmWhatIf')) a.push('-WhatIf');
+      return a;
+    }
+  });
+  wireStreamingPage({
+    btnId: 'tmpRunBtn', logId: 'tmpLog', script: 'Restore-MailboxPermissions.ps1',
+    getArgs: () => {
+      if (!val('tmpSource')) return 'Please choose the Run Assessment output folder or workbook.';
+      if (!val('tmpCustomer')) return 'Please choose the customer (destination tenant).';
+      const a = ['-Source', val('tmpSource'), '-CustomerPrefix', val('tmpCustomer')];
+      if (val('tmpMapping')) a.push('-MappingFile', val('tmpMapping'));
+      if (ticked('tmpNoAutoMap')) a.push('-NoAutoMapping');
+      if (ticked('tmpWhatIf')) a.push('-WhatIf');
+      return a;
+    }
+  });
+  wireStreamingPage({
+    btnId: 'sggRunBtn', logId: 'sggLog', script: 'Get-DomainGroupGuests.ps1', csvBtnId: 'sggOpenCsvBtn',
+    getArgs: () => {
+      const domain = val('sggDomain').replace(/^@/, '');
+      if (!domain) return 'Please enter or pick a domain.';
+      const a = ['-Domain', domain];
+      if (val('sggSource'))   a.push('-Source', val('sggSource'));
+      if (val('sggOutput'))   a.push('-OutputCsv', val('sggOutput'));
+      if (val('sggTenantId')) a.push('-TenantId', val('sggTenantId'));
+      return a;
+    }
+  });
 
   // ── Misc Scripts - List Domain Team Memberships ─────────────────────────────
   const domainTeamsRunBtn = document.getElementById('domainTeamsRunBtn');

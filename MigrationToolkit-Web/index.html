@@ -95,6 +95,20 @@
     #configTab .form-row                          { gap: 8px; margin-bottom: 0; }
     #configTab .form-actions                      { margin: 2px 0 4px; }
     #configTab .form-help                         { font-size: 11px; margin-top: 2px; line-height: 1.4; }
+
+    /* Source → Target menu: workload sub-headings, S/T tags, taller submenu */
+    #submenu-sourcetarget.expanded { max-height: 1100px; }
+    .sidebar-subheader { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px;
+                         color: #9CA3AF; padding: 10px 12px 2px 52px; }
+    .sidebar-subitem .st-tag { margin-left: auto; }
+    .st-tag { display: inline-block; font-size: 9px; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 4px;
+              letter-spacing: 0.3px; vertical-align: middle; text-transform: uppercase; }
+    .st-tag.st-source { background: #FEF3C7; color: #92400E; }
+    .st-tag.st-target { background: #DBEAFE; color: #1E40AF; }
+    .form-card-title .st-tag { margin-left: 6px; font-size: 10px; }
+    pre.st-log { background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px;
+                 line-height:1.5; padding:14px 16px; border-radius:6px; max-height:420px; overflow-y:auto; white-space:pre-wrap;
+                 word-break:break-all; margin:12px 0 0; min-height:80px; }
   </style>
 </head>
 <body>
@@ -147,18 +161,69 @@
             </button>
           </div>
 
-          <!-- Migration - Expandable -->
-          <button type="button" class="sidebar-item sidebar-item-expandable" data-menu="migration">
-            <span class="sidebar-icon">📦</span>
-            <span class="sidebar-label">Migration</span>
+          <!-- Source → Target - Expandable: capture from the source, recreate on the target, by workload -->
+          <button type="button" class="sidebar-item sidebar-item-expandable" data-menu="sourcetarget">
+            <span class="sidebar-icon">🔁</span>
+            <span class="sidebar-label">Source → Target</span>
             <span class="sidebar-arrow">›</span>
           </button>
-          <div class="sidebar-submenu" id="submenu-migration">
-            <button type="button" class="sidebar-subitem" data-view="misc-onedrive">
-              <span class="sidebar-sublabel">Provision OneDrives</span>
-            </button>
+          <div class="sidebar-submenu" id="submenu-sourcetarget">
+            <div class="sidebar-subheader">Exchange</div>
             <button type="button" class="sidebar-subitem" data-view="migration-new-dgs">
-              <span class="sidebar-sublabel">Create Target DLs</span>
+              <span class="sidebar-sublabel">Create Target DLs</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-add-dg-members">
+              <span class="sidebar-sublabel">Add DL Members</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="migration-update-dg-domain">
+              <span class="sidebar-sublabel">Update Target DL Domain</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-dl-external-senders">
+              <span class="sidebar-sublabel">DL External Senders</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="target-mail-contacts">
+              <span class="sidebar-sublabel">Create Target Contacts</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="target-shared-mailboxes">
+              <span class="sidebar-sublabel">Create Target Shared Mailboxes</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="target-mailbox-permissions">
+              <span class="sidebar-sublabel">Restore Mailbox Permissions</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-restore-proxy">
+              <span class="sidebar-sublabel">Restore Proxy Addresses</span><span class="st-tag st-target">T</span>
+            </button>
+
+            <div class="sidebar-subheader">Teams &amp; Groups</div>
+            <button type="button" class="sidebar-subitem" data-view="misc-domain-teams">
+              <span class="sidebar-sublabel">List Domain Team Memberships</span><span class="st-tag st-source">S</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="post-migration-team-memberships">
+              <span class="sidebar-sublabel">Restore Team Memberships</span><span class="st-tag st-source">S</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="source-group-guests">
+              <span class="sidebar-sublabel">List Team &amp; Group Guests</span><span class="st-tag st-source">S</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-invite-external">
+              <span class="sidebar-sublabel">Invite External Users</span><span class="st-tag st-target">T</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-teams">
+              <span class="sidebar-sublabel">Set Teams Owners</span><span class="st-tag st-target">T</span>
+            </button>
+
+            <div class="sidebar-subheader">OneDrive</div>
+            <button type="button" class="sidebar-subitem" data-view="misc-onedrive">
+              <span class="sidebar-sublabel">Provision OneDrives</span><span class="st-tag st-target">T</span>
+            </button>
+
+            <div class="sidebar-subheader">SharePoint</div>
+            <button type="button" class="sidebar-subitem" data-view="misc-purge-spo">
+              <span class="sidebar-sublabel">Purge Deleted SPO Sites</span><span class="st-tag st-target">T</span>
+            </button>
+
+            <div class="sidebar-subheader">Devices</div>
+            <button type="button" class="sidebar-subitem" data-view="domain-retire-devices">
+              <span class="sidebar-sublabel">Retire Devices</span><span class="st-tag st-source">S</span>
             </button>
           </div>
 
@@ -232,23 +297,8 @@
             <span class="sidebar-arrow">›</span>
           </button>
           <div class="sidebar-submenu" id="submenu-postmigration">
-            <button type="button" class="sidebar-subitem" data-view="misc-restore-proxy">
-              <span class="sidebar-sublabel">Restore Proxy Addresses</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="domain-retire-devices">
-              <span class="sidebar-sublabel">Retire Devices</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="post-migration-team-memberships">
-              <span class="sidebar-sublabel">Restore Team Memberships</span>
-            </button>
             <button type="button" class="sidebar-subitem" data-view="post-migration-enable-ca">
               <span class="sidebar-sublabel">Enable CA Policies</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-dl-external-senders">
-              <span class="sidebar-sublabel">DL External Senders</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="migration-update-dg-domain">
-              <span class="sidebar-sublabel">Update Target DL Domain</span>
             </button>
           </div>
 
@@ -280,21 +330,6 @@
           <div class="sidebar-submenu" id="submenu-misc">
             <button type="button" class="sidebar-subitem" data-view="discovery-cache">
               <span class="sidebar-sublabel">Refresh Discovery Cache</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-add-dg-members">
-              <span class="sidebar-sublabel">Add DL Members</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-teams">
-              <span class="sidebar-sublabel">Set Teams Owners</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-domain-teams">
-              <span class="sidebar-sublabel">List Domain Team Memberships</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-invite-external">
-              <span class="sidebar-sublabel">Invite External Users</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-purge-spo">
-              <span class="sidebar-sublabel">Purge Deleted SPO Sites</span>
             </button>
             <button type="button" class="sidebar-subitem" data-view="misc-baseline-status">
               <span class="sidebar-sublabel">Check Baseline Status</span>
@@ -1445,6 +1480,143 @@
           <div id="domainTeamsLog" style="margin-top:12px;">
             <pre id="domainTeamsLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; max-height:420px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
           </div>
+        </div>
+      </div>
+
+      <!-- Source → Target - Create Target Mail Contacts -->
+      <div id="targetMailContactsView" class="view-container hidden">
+        <h2 class="view-title">Create Target Mail Contacts</h2>
+        <div class="form-card form-card-compact">
+          <h3 class="form-card-title">Recreate the Domain's Mail Contacts in the New Tenant <span class="st-tag st-target">target</span></h3>
+          <p class="form-help">Reads the mail contacts Discovery captured from the source (04_MailContacts.csv, or the Assessment workbook's "Mail Contacts" sheet) and creates each one in the destination tenant with the same name and external address. Skips any contact whose address already exists there — including contacts that pointed at one of the domain's own users, which the migrated mailbox now replaces. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
+          <div class="form-group-tight">
+            <label class="form-label">Discovery / Assessment <span style="font-weight:400;color:#6B7280">(the domain's Discovery folder, Run Assessment output folder, or its -Assessment.xlsx)</span></label>
+            <div class="input-with-button">
+              <input type="text" class="form-input form-input-compact" id="tmcSource" placeholder="Folder or workbook...">
+              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
+              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
+            </div>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">Customer <span style="font-weight:400;color:#6B7280">(the destination tenant, from Settings › Customers)</span></label>
+            <select class="form-input form-input-compact" id="tmcCustomer"><option value="">Select customer...</option></select>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-checkbox"><input type="checkbox" id="tmcWhatIf" checked><span style="font-size:12px;">WhatIf — preview only, no changes made</span></label>
+          </div>
+          <div class="form-actions" style="margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
+            <button type="button" class="btn btn-primary btn-xs" id="tmcRunBtn">▶ Run</button>
+          </div>
+          <pre class="st-log" id="tmcLog"></pre>
+        </div>
+      </div>
+
+      <!-- Source → Target - Create Target Shared Mailboxes -->
+      <div id="targetSharedMailboxesView" class="view-container hidden">
+        <h2 class="view-title">Create Target Shared Mailboxes</h2>
+        <div class="form-card form-card-compact">
+          <h3 class="form-card-title">Create the Domain's Shared, Room &amp; Equipment Mailboxes in the New Tenant <span class="st-tag st-target">target</span></h3>
+          <p class="form-help">Reads the shared / room / equipment mailboxes Discovery captured from the source (05_SharedMailboxes.csv, or the Assessment workbook's "Shared Mailboxes" and "Resource Mailboxes" sheets — rows marked Migrate = No are left out) and creates any that are missing in the destination, so FLY has a mailbox to migrate into. <strong>Run it before the Full migration.</strong> Each gets the mapping file's destination address when that domain is already on the new tenant, otherwise &lt;alias&gt;@&lt;tenant&gt;.onmicrosoft.com — Restore Proxy Addresses adds the real address after cutover. No licences needed. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
+          <div class="form-group-tight">
+            <label class="form-label">Discovery / Assessment <span style="font-weight:400;color:#6B7280">(Discovery folder, Run Assessment output folder, or its -Assessment.xlsx)</span></label>
+            <div class="input-with-button">
+              <input type="text" class="form-input form-input-compact" id="tsmSource" placeholder="Folder or workbook...">
+              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
+              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
+            </div>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">Customer <span style="font-weight:400;color:#6B7280">(the destination tenant)</span></label>
+            <select class="form-input form-input-compact" id="tsmCustomer"><option value="">Select customer...</option></select>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">Mapping File <span style="font-weight:400;color:#6B7280">(optional — the Fly exchange mapping file)</span></label>
+            <div class="input-with-button">
+              <input type="text" class="form-input form-input-compact" id="tsmMapping" placeholder="e.g. mapping exchange.xlsx">
+              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx,csv">Browse</button>
+            </div>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-checkbox" style="margin-bottom:4px;"><input type="checkbox" id="tsmResources" checked><span style="font-size:12px;">Include room and equipment mailboxes</span></label>
+            <label class="form-checkbox"><input type="checkbox" id="tsmWhatIf" checked><span style="font-size:12px;">WhatIf — preview only, no changes made</span></label>
+          </div>
+          <div class="form-actions" style="margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
+            <button type="button" class="btn btn-primary btn-xs" id="tsmRunBtn">▶ Run</button>
+          </div>
+          <pre class="st-log" id="tsmLog"></pre>
+        </div>
+      </div>
+
+      <!-- Source → Target - Restore Mailbox Permissions -->
+      <div id="targetMailboxPermissionsView" class="view-container hidden">
+        <h2 class="view-title">Restore Mailbox Permissions</h2>
+        <div class="form-card form-card-compact">
+          <h3 class="form-card-title">Re-grant Full Access, Send As &amp; Send on Behalf in the New Tenant <span class="st-tag st-target">target</span></h3>
+          <p class="form-help">Reads the mailbox delegation Run Assessment captured from the source (the Assessment workbook's "Mailbox Permissions" sheet — M365 Discovery doesn't capture permissions) and grants the same Full Access / Send As / Send on Behalf in the destination. Mailbox and delegate are both translated to their new addresses (mapping file first, then &lt;name&gt;@&lt;tenant&gt;.onmicrosoft.com). Grants already in place are left alone; grants whose mailbox or delegate isn't in the new tenant (e.g. someone from another business unit) are skipped and listed in the results CSV. Run it once mailboxes exist in the destination. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
+          <div class="form-group-tight">
+            <label class="form-label">Run Assessment output <span style="font-weight:400;color:#6B7280">(its folder or -Assessment.xlsx)</span></label>
+            <div class="input-with-button">
+              <input type="text" class="form-input form-input-compact" id="tmpSource" placeholder="Folder or workbook...">
+              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
+              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
+            </div>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">Customer <span style="font-weight:400;color:#6B7280">(the destination tenant)</span></label>
+            <select class="form-input form-input-compact" id="tmpCustomer"><option value="">Select customer...</option></select>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">Mapping File <span style="font-weight:400;color:#6B7280">(optional — the Fly exchange mapping file)</span></label>
+            <div class="input-with-button">
+              <input type="text" class="form-input form-input-compact" id="tmpMapping" placeholder="e.g. mapping exchange.xlsx">
+              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx,csv">Browse</button>
+            </div>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-checkbox" style="margin-bottom:4px;"><input type="checkbox" id="tmpNoAutoMap"><span style="font-size:12px;">Don't auto-add Full Access mailboxes to the delegate's Outlook</span></label>
+            <label class="form-checkbox"><input type="checkbox" id="tmpWhatIf" checked><span style="font-size:12px;">WhatIf — preview only, no changes made</span></label>
+          </div>
+          <div class="form-actions" style="margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
+            <button type="button" class="btn btn-primary btn-xs" id="tmpRunBtn">▶ Run</button>
+          </div>
+          <pre class="st-log" id="tmpLog"></pre>
+        </div>
+      </div>
+
+      <!-- Source → Target - List Team & Group Guests (source) -->
+      <div id="sourceGroupGuestsView" class="view-container hidden">
+        <h2 class="view-title">List Team &amp; Group Guests</h2>
+        <div class="form-card form-card-compact">
+          <h3 class="form-card-title">Capture the External Guests in the Domain's Teams / M365 Groups <span class="st-tag st-source">source</span></h3>
+          <p class="form-help">Guest accounts don't migrate, so external collaborators lose access when a Team or Group moves. Run this <strong>before cutover</strong>: it lists every guest (owner or member) in the domain's Teams and Microsoft 365 Groups in the SOURCE tenant and writes a CSV in Invite External Users' format (Email, Name, Groups). After migration, give that CSV to <strong>Invite External Users</strong> on the destination to invite them again and put them back in the same groups. With a Discovery folder it checks exactly the groups Discovery found for the domain; without one, every M365 group whose address is on the domain. Read-only — sign in with a SOURCE tenant admin (Global Reader is enough).</p>
+          <div class="form-group-tight">
+            <label class="form-label">Domain</label>
+            <input type="text" class="form-input form-input-compact" id="sggDomain" list="domainTeamsDomainList" placeholder="e.g. andarsoftware.com">
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">Discovery / Assessment <span style="font-weight:400;color:#6B7280">(optional — recommended)</span></label>
+            <div class="input-with-button">
+              <input type="text" class="form-input form-input-compact" id="sggSource" placeholder="Folder or workbook...">
+              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
+              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
+            </div>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">CSV Output Folder <span style="font-weight:400;color:#6B7280">(optional — leave blank for the default Logs folder)</span></label>
+            <div class="input-with-button">
+              <input type="text" class="form-input form-input-compact" id="sggOutput" placeholder="Leave blank to use the default Logs folder">
+              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Browse</button>
+            </div>
+          </div>
+          <div class="form-group-tight" style="margin-top:8px;">
+            <label class="form-label">Tenant ID <span style="font-weight:400;color:#6B7280">(optional — only if your admin account can see more than one tenant)</span></label>
+            <input type="text" class="form-input form-input-compact" id="sggTenantId" placeholder="e.g. ourvolaris.onmicrosoft.com">
+          </div>
+          <div class="form-actions" style="gap:8px; margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
+            <button type="button" class="btn btn-success btn-xs" id="sggRunBtn">▶ List Guests</button>
+            <button type="button" class="btn btn-secondary btn-xs hidden" id="sggOpenCsvBtn">Open CSV</button>
+          </div>
+          <pre class="st-log" id="sggLog"></pre>
         </div>
       </div>
 
@@ -2761,7 +2933,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.264"></script>
+  <script src="renderer.js?v=2.9.265"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">

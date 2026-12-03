@@ -1,7 +1,19 @@
 {
-  "version": "2.9.264",
+  "version": "2.9.265",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.265",
+      "date": "2026-12-03",
+      "changes": [
+        "New 'Source → Target' sidebar menu grouping every capture-from-source / recreate-on-target page by workload (Exchange, Teams & Groups, OneDrive, SharePoint, Devices), each tagged S (runs on the source) or T (runs on the target). Moved there from Migration, Post Migration and Misc Scripts; the now-empty Migration menu is gone",
+        "New: Create Target Contacts (New-TargetMailContacts.ps1) - recreates the domain's mail contacts from Discovery in the destination",
+        "New: Create Target Shared Mailboxes (New-TargetSharedMailboxes.ps1) - creates the domain's shared/room/equipment mailboxes in the destination before FLY's Full migration",
+        "New: Restore Mailbox Permissions (Restore-MailboxPermissions.ps1) - re-grants Full Access / Send As / Send on Behalf captured by Run Assessment",
+        "New: List Team & Group Guests (Get-DomainGroupGuests.ps1) - lists external guests in the domain's Teams/M365 Groups in the source, as a CSV for Invite External Users",
+        "TargetCommon.ps1: shared helper for the new target scripts (finds the Discovery CSV or Assessment workbook sheet, address mapping, EXO sign-in, retries). All new target scripts default to WhatIf in the app and are safe to re-run"
+      ]
+    },
     {
       "version": "2.9.264",
       "date": "2026-12-03",
