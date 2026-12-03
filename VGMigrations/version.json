@@ -1,7 +1,15 @@
 {
-  "version": "2.9.277",
+  "version": "2.9.278",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.278",
+      "date": "2026-12-03",
+      "changes": [
+        "Reports work from 28-30 Nov is back on top of the 27 Nov rewind: Reports > FLY Executive Brief panel (engine in VGMigrations/FlyBrief, live FLY API data, Export Folder, all-areas brief with one page per area) and Reports > Fly TechTeam Report (interactive drill-down with Fixed / Ignored marks), plus the stale-main-process guard and the fly-report-requests path fix - the same code as v2.9.242-v2.9.251",
+        "Not brought back from those days: grant-mailboxaccess.ps1 and its AEP mailbox access CSV (auto-committed, not reports work; still in git history)"
+      ]
+    },
     {
       "version": "2.9.277",
       "date": "2026-12-03",

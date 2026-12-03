@@ -82,6 +82,50 @@ document.addEventListener('click', (e) => {
 // so a single global button/handler covers every screen without needing a
 // Stop button wired into each individual view.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Stale-process guard. Reloading the window picks up new screen code, but the app's main process
+// keeps running the main.js it started with until the app is fully closed. Old main.js + new screens
+// silently does the wrong thing (e.g. builds the executive brief when the TechTeam report was asked
+// for), so compare the version the main process started with against version.json on disk.
+// ---------------------------------------------------------------------------
+async function ensureCurrentBuild() {
+  let stale = false, detail = '';
+  try {
+    const b = await window.electronAPI.appBuild();
+    stale = !!(b && b.started && b.current && b.started !== b.current);
+    detail = stale ? ` (running ${b.started}, installed ${b.current})` : '';
+  } catch { stale = true; }   // main process predates this check
+  let bar = document.getElementById('staleBuildBanner');
+  if (stale && !bar) {
+    bar = document.createElement('div');
+    bar.id = 'staleBuildBanner';
+    bar.style.cssText = 'position:sticky;top:0;z-index:3000;background:#b3261e;color:#fff;padding:10px 16px;font-weight:600;text-align:center';
+    bar.textContent = `The Migration Toolkit has been updated${detail}. Close the app completely and reopen it before running anything - until then some screens run old code.`;
+    document.body.prepend(bar);
+  }
+  return !stale;
+}
+document.addEventListener('DOMContentLoaded', () => { ensureCurrentBuild(); });
+
+// Each customer's folder of FLY reports downloaded from the portal. Set on the TechTeam screen and reused
+// by the Executive Brief so both reports use the same full-detail downloads.
+const flyReportsFolderKey = (prefix) => 'flyReportsFolder:' + String(prefix || '').trim().toLowerCase();
+const getFlyReportsFolder = (prefix) => (prefix ? localStorage.getItem(flyReportsFolderKey(prefix)) || '' : '');
+function setFlyReportsFolder(prefix, folder) { if (!prefix) return; if (folder) localStorage.setItem(flyReportsFolderKey(prefix), folder); else localStorage.removeItem(flyReportsFolderKey(prefix)); }
+
+// "Action needed" box: missing / stale (> 7 days) FLY reports the script asked FLY to re-run, and what to download
+function showFlyReportActions(afterEl, actions, id) {
+  const old = document.getElementById(id); if (old) old.remove();
+  if (!actions || !actions.length || !afterEl) return;
+  const box = document.createElement('div');
+  box.id = id;
+  box.style.cssText = 'margin:12px 0;padding:12px 14px;border-radius:6px;background:#fbf0d9;border:1px solid #efd39c;color:#5c3d00;font-size:13px;line-height:1.5';
+  box.innerHTML = '<b>Action needed - FLY reports to download (' + actions.length + ')</b><ul style="margin:6px 0 0 18px;padding:0">' +
+    actions.map(a => '<li>' + String(a).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) + '</li>').join('') + '</ul>' +
+    '<div style="margin-top:6px;opacity:.8">Reports older than 7 days are re-run in FLY automatically. Download the fresh ones from the FLY portal Download Center, unzip them into the folder above, and generate again.</div>';
+  afterEl.parentNode.insertBefore(box, afterEl.nextSibling);
+}
+
 async function runStreamingScript(scriptName, args) {
   const stopBtn = document.getElementById('globalStopBtn');
   if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = '■ Stop Script'; stopBtn.style.display = 'inline-flex'; }
@@ -350,115 +394,71 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   })();
 
-  // FLY Brief customer combobox - initialize once
+  // FLY Brief customer combobox - initialize once. Customers come from Settings (config.Customers);
+  // FLY projects are named "{Prefix} - {Workload}", so the Prefix is what the brief script matches on.
   (function initFlyBriefCustomerCombobox() {
     const input  = document.getElementById('flyBriefCustomer');
     const btn    = document.getElementById('flyBriefCustomerBtn');
     const panel  = document.getElementById('flyBriefCustomerPanel');
     const list   = document.getElementById('flyBriefCustomerList');
+    if (!input || !btn || !panel || !list) return;
 
-    console.log('FLY Brief dropdown init:', {
-      input: !!input,
-      btn: !!btn,
-      panel: !!panel,
-      list: !!list
-    });
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let customers = [];   // [{ Prefix, AccountName, Domain }]
 
-    if (!input || !btn || !panel || !list) {
-      console.error('FLY Brief dropdown elements not found on page load!');
-      return;
-    }
-
-    console.log('FLY Brief dropdown initialized successfully');
-
-    let customerNames = [];
-
-    function selectCustomer(customerName) {
-      input.value = customerName;
+    function selectCustomer(prefix) {
+      input.value = prefix;
       closePanel();
+      input.dispatchEvent(new Event('change'));   // lets the reports-folder note update
     }
 
     function renderItems(filter) {
       const q = (filter || '').toLowerCase();
-      const filtered = customerNames.filter(name => !q || name.toLowerCase().includes(q));
-
+      const filtered = customers.filter(c => !q || c.Prefix.toLowerCase().includes(q));
       if (filtered.length === 0) {
         list.innerHTML = '<div class="domain-dropdown-empty">No matches</div>';
-      } else {
-        list.innerHTML = filtered.map(name =>
-          `<div class="domain-dropdown-item" data-customer="${name}">
-            <span class="di-domain">${name}</span>
-          </div>`
-        ).join('');
-        list.querySelectorAll('.domain-dropdown-item').forEach(el => {
-          el.addEventListener('mousedown', e => {
-            e.preventDefault();
-            selectCustomer(el.dataset.customer);
-          });
-        });
+        return;
       }
+      list.innerHTML = filtered.map(c =>
+        `<div class="domain-dropdown-item" data-customer="${esc(c.Prefix)}">
+          <span class="di-domain">${esc(c.Prefix)}</span>
+        </div>`
+      ).join('');
+      list.querySelectorAll('.domain-dropdown-item').forEach(el => {
+        el.addEventListener('mousedown', e => { e.preventDefault(); selectCustomer(el.dataset.customer); });
+      });
     }
 
     function openPanel() {
-      if (customerNames.length === 0) { closePanel(); return; }
+      if (customers.length === 0) { closePanel(); return; }
       renderItems(input.value);
       panel.classList.remove('hidden');
     }
+    function closePanel() { panel.classList.add('hidden'); }
 
-    function closePanel() {
-      panel.classList.add('hidden');
-    }
-
-    btn.addEventListener('click', (e) => {
-      console.warn('=== FLY BRIEF BUTTON CLICKED ===');
-      console.log('Customers loaded:', customerNames.length);
-      console.log('Panel current state:', panel.classList.contains('hidden') ? 'HIDDEN' : 'VISIBLE');
-
-      if (customerNames.length === 0) {
-        console.log('→ No customers loaded yet, just focusing input');
-        input.focus();
-        return;
-      }
-      if (panel.classList.contains('hidden')) {
-        console.log('→ Opening panel');
-        input.focus();
-        openPanel();
-      } else {
-        console.log('→ Closing panel');
-        closePanel();
-      }
+    btn.addEventListener('click', () => {
+      input.focus();
+      if (panel.classList.contains('hidden')) openPanel(); else closePanel();
+    });
+    input.addEventListener('input', openPanel);
+    input.addEventListener('focus', openPanel);
+    input.addEventListener('blur', () => setTimeout(closePanel, 150));
+    input.addEventListener('change', () => {
+      const c = customers.find(x => x.Prefix.toLowerCase() === input.value.trim().toLowerCase());
+      if (c) selectCustomer(c.Prefix);
     });
 
-    input.addEventListener('input', () => { openPanel(); });
-    input.addEventListener('focus', () => { openPanel(); });
-    input.addEventListener('blur', () => {
-      setTimeout(() => closePanel(), 150);
-    });
-
-    document.addEventListener('click', e => {
-      if (!input.contains(e.target) && !btn.contains(e.target) && !panel.contains(e.target)) {
-        closePanel();
-      }
-    });
-
-    // Export function to populate customer names when view loads
-    window._loadFlyBriefCustomerNames = async function() {
+    // Called from switchView when the Reports → FLY Executive Brief view opens
+    window._loadFlyBriefCustomerNames = async function () {
       try {
         const cfgResult = await window.electronAPI.getConfig();
-        const customers = cfgResult?.config?.Customers;
-        if (customers && customers.length > 0) {
-          customerNames = [...new Set(customers
-            .filter(c => c.Prefix)
-            .map(c => c.Prefix)
-          )].sort();
-          console.log(`Loaded ${customerNames.length} customers for FLY Brief`);
-        } else {
-          customerNames = [];
-          console.log('No customers found in config');
-        }
+        const seen = new Set();
+        customers = (cfgResult?.config?.Customers || [])
+          .filter(c => c.Prefix && !seen.has(c.Prefix) && seen.add(c.Prefix))
+          .sort((a, b) => a.Prefix.localeCompare(b.Prefix));
       } catch (err) {
         console.error('Failed to load FLY Brief customers:', err);
-        customerNames = [];
+        customers = [];
       }
     };
   })();
@@ -2038,6 +2038,7 @@ function switchView(viewName) {
     'avepoint-monitor': 'avepointMonitorView',
     // Reports sub-views
     'reports-fly-brief': 'flyBriefView',
+    'reports-fly-tech': 'flyTechView',
     // Misc Scripts sub-views
     'misc-baseline': 'miscBaselineView',
     'misc-baseline-status': 'miscBaselineStatusView',
@@ -2097,6 +2098,10 @@ function switchView(viewName) {
         loadCustomerDropdownInto('addDgMembersCustomerPrefix', 'Select customer...');
       } else if (viewName === 'reports-fly-brief') {
         if (window._loadFlyBriefCustomerNames) window._loadFlyBriefCustomerNames();
+      } else if (viewName === 'reports-fly-tech') {
+        const sel = document.getElementById('flyTechCustomer');
+        const keep = sel ? sel.value : '';
+        loadCustomerDropdownInto('flyTechCustomer', 'Select customer...').then(() => { if (keep && sel) sel.value = keep; });
       } else if (viewName === 'avepoint-monitor') {
         loadMonitorProjects();
       } else if (viewName === 'avepoint-aos') {
@@ -4663,25 +4668,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ══════════════════════════════════════════════════════════════════════════
-  // FLY EXECUTIVE BRIEF
+  // FLY EXECUTIVE BRIEF  (VGMigrations\FlyBrief\Invoke-FlyBriefs.ps1)
   // ══════════════════════════════════════════════════════════════════════════
-
-
-  // Email checkbox toggle
-  const flyBriefSendEmailCheckbox = document.getElementById('flyBriefSendEmail');
-  const flyBriefEmailOptions = document.getElementById('flyBriefEmailOptions');
-
-  if (flyBriefSendEmailCheckbox && flyBriefEmailOptions) {
-    flyBriefSendEmailCheckbox.addEventListener('change', (e) => {
-      if (e.target.checked) {
-        flyBriefEmailOptions.classList.remove('hidden');
-      } else {
-        flyBriefEmailOptions.classList.add('hidden');
-      }
-    });
-  }
-
-  // Generate Brief button handler
   const generateFlyBriefBtn = document.getElementById('generateFlyBriefBtn');
   const flyBriefLog = document.getElementById('flyBriefLog');
   const flyBriefLogOutput = document.getElementById('flyBriefLogOutput');
@@ -4689,152 +4677,183 @@ document.addEventListener('DOMContentLoaded', () => {
   const openFlyBriefBtn = document.getElementById('openFlyBriefBtn');
   const flyBriefPreview = document.getElementById('flyBriefPreview');
   const flyBriefPreviewContent = document.getElementById('flyBriefPreviewContent');
+  const flyEsc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const flyNum = (n) => (typeof n === 'number' ? n.toLocaleString() : '-');
 
   if (generateFlyBriefBtn) {
     generateFlyBriefBtn.addEventListener('click', async () => {
-      console.log('Generate FLY Brief clicked');
+      const customerPrefix = document.getElementById('flyBriefCustomer').value.trim();
+      if (!customerPrefix) { alert('Please select a customer'); return; }
+      if (!(await ensureCurrentBuild())) { alert('The Migration Toolkit has been updated. Close the app completely and reopen it, then generate the brief again.'); return; }
+      // The brief is titled with the customer prefix; internal email domains are detected from FLY's data.
+      // (Settings → Customers AccountName is the admin sign-in and Domain a tenant prefix - neither fits.)
+      const options = {
+        customerPrefix,
+        outputPath: document.getElementById('flyBriefOutputPath').value.trim(),
+        exportFolder: getFlyReportsFolder(customerPrefix),   // downloaded reports, if a folder was set on the TechTeam screen
+        generatePdf: document.getElementById('flyBriefGeneratePdf').checked,
+        autoOpen: document.getElementById('flyBriefAutoOpen').checked
+      };
 
-      // Get form values
-      const customerName = document.getElementById('flyBriefCustomer').value.trim();
-      const outputPath = document.getElementById('flyBriefOutputPath').value.trim();
-      const generatePdf = document.getElementById('flyBriefGeneratePdf').checked;
-      const autoOpen = document.getElementById('flyBriefAutoOpen').checked;
-      const sendEmail = document.getElementById('flyBriefSendEmail').checked;
-
-      // Validation
-      if (!customerName) {
-        alert('Please enter a customer name');
-        return;
-      }
-
-      // Email options
-      let emailOptions = null;
-      if (sendEmail) {
-        const emailTo = document.getElementById('flyBriefEmailTo').value.trim();
-        const emailSubject = document.getElementById('flyBriefEmailSubject').value.trim() ||
-                            `Migration Executive Brief - ${customerName}`;
-        const emailBody = document.getElementById('flyBriefEmailBody').value.trim();
-
-        if (!emailTo) {
-          alert('Please enter recipient email address(es)');
-          return;
-        }
-
-        emailOptions = {
-          to: emailTo,
-          subject: emailSubject,
-          body: emailBody
-        };
-      }
-
-      // Show log section
       flyBriefLog.classList.remove('hidden');
-      flyBriefLogOutput.textContent = 'Connecting to AvePoint FLY...\n';
-
-      // Disable button
+      flyBriefPreview.classList.add('hidden');
+      downloadFlyBriefBtn.classList.add('hidden');
+      openFlyBriefBtn.classList.add('hidden');
+      flyBriefLogOutput.textContent = `Connecting to AvePoint FLY for "${customerPrefix}"...${options.exportFolder ? '\nUsing downloaded FLY reports from ' + options.exportFolder : ''}\n\n`;
+      showFlyReportActions(flyBriefLog, [], 'flyBriefActions');
       generateFlyBriefBtn.disabled = true;
       generateFlyBriefBtn.textContent = 'Processing...';
 
+      const stopBtn = document.getElementById('globalStopBtn');
+      if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = '■ Stop Script'; stopBtn.style.display = 'inline-flex'; }
+      window.electronAPI.onPsOutput((text) => {
+        // Per-file paths aren't useful here - the all-areas brief is linked below when the run finishes
+        const shown = text.split(/(?<=\n)/).filter(l => !/^\s*(PACK )?(HTML|PDF):\s/.test(l)).join('');
+        if (!shown) return;
+        flyBriefLogOutput.textContent += shown;
+        flyBriefLogOutput.scrollTop = flyBriefLogOutput.scrollHeight;
+      });
+
       try {
-        const result = await window.electronAPI.generateFlyBriefFromApi({
-          customerName,
-          outputPath,
-          generatePdf,
-          autoOpen,
-          email: emailOptions
-        });
+        const result = await window.electronAPI.generateFlyBrief(options);
+        const briefs = result.briefs || [];
+        const ok = briefs.filter(b => b.status === 'OK');
+        const failed = briefs.filter(b => b.status !== 'OK');
+        const pack = ok.find(b => b.workload === 'All');   // summary page + one page per area
 
         if (result.success) {
-          flyBriefLogOutput.textContent += '\n✅ Briefs generated successfully!\n';
-
-          if (result.briefs && result.briefs.length > 0) {
-            flyBriefLogOutput.textContent += `\n${result.briefs.length} brief(s) created:\n\n`;
-
-            result.briefs.forEach((brief, index) => {
-              flyBriefLogOutput.textContent += `${index + 1}. ${brief.workload}:\n`;
-              flyBriefLogOutput.textContent += `   HTML: ${brief.htmlPath}\n`;
-              if (brief.pdfPath) {
-                flyBriefLogOutput.textContent += `   PDF:  ${brief.pdfPath}\n`;
-              }
-              flyBriefLogOutput.textContent += '\n';
-            });
-
-            // Use first PDF for download button
-            const firstPdf = result.briefs.find(b => b.pdfPath);
-            if (firstPdf) {
-              downloadFlyBriefBtn.classList.remove('hidden');
-              downloadFlyBriefBtn.setAttribute('data-pdf-path', firstPdf.pdfPath);
-            }
-          }
-
-          // Show preview with combined stats
-          if (result.briefs && result.briefs.length > 0 && flyBriefPreview && flyBriefPreviewContent) {
-            flyBriefPreview.classList.remove('hidden');
-
-            let previewHtml = '<div style="font-family: monospace; font-size: 12px;">';
-            previewHtml += `<strong>Migration Summary - ${customerName}</strong><br>`;
-            previewHtml += `<strong>Generated:</strong> ${new Date().toLocaleDateString()}<br><br>`;
-
-            result.briefs.forEach(brief => {
-              if (brief.summary) {
-                const s = brief.summary;
-                previewHtml += `<strong>━━━ ${brief.workload} ━━━</strong><br>`;
-                previewHtml += `<strong>Mappings:</strong> ${s.m.total} total, ${s.m.finished} finished, ${s.m.failed} failed<br>`;
-                previewHtml += `<strong>Objects:</strong> ${s.m.ok.toLocaleString()} migrated successfully<br>`;
-                previewHtml += `<strong>Data Size:</strong> ${s.m.gb.toFixed(2)} GB<br>`;
-                if (s.sec) {
-                  previewHtml += `<strong>Permissions:</strong> ${s.sec.ok} / ${s.sec.total} OK<br>`;
-                }
-                if (s.links) {
-                  previewHtml += `<strong>Shared Links:</strong> ${s.links.total} total, ${s.links.anyoneEdit} anonymous edit<br>`;
-                }
-                previewHtml += '<br>';
-              }
-            });
-
-            previewHtml += '</div>';
-            flyBriefPreviewContent.innerHTML = previewHtml;
-          }
-
-          if (result.emailSent) {
-            flyBriefLogOutput.textContent += `\n📧 Email sent to: ${emailOptions.to}\n`;
-          }
-
-          if (result.outputFolder) {
-            openFlyBriefBtn.classList.remove('hidden');
-            openFlyBriefBtn.setAttribute('data-output-path', result.outputFolder);
-          }
-
+          flyBriefLogOutput.textContent += `\n✅ ${ok.length - (pack ? 1 : 0)} area brief(s) built${pack ? ' + the all-areas executive brief' : ''}${failed.length ? `, ${failed.length} failed` : ''}.\n`;
         } else {
-          flyBriefLogOutput.textContent += `\n❌ Error: ${result.error}\n`;
+          flyBriefLogOutput.textContent += `\n❌ ${result.error}\n`;
+        }
+        failed.forEach(b => { flyBriefLogOutput.textContent += `   ✗ ${b.project}: ${b.status}\n`; });
+        showFlyReportActions(flyBriefLog, result.actions, 'flyBriefActions');
+        flyBriefLogOutput.scrollTop = flyBriefLogOutput.scrollHeight;
+
+        const firstPdf = (pack && pack.pdfPath) ? pack : ok.find(b => b.pdfPath);
+        if (firstPdf) {
+          downloadFlyBriefBtn.classList.remove('hidden');
+          downloadFlyBriefBtn.setAttribute('data-pdf-path', firstPdf.pdfPath);
+        }
+        if (result.outputFolder) {
+          openFlyBriefBtn.classList.remove('hidden');
+          openFlyBriefBtn.setAttribute('data-output-path', result.outputFolder);
+        }
+
+        // Show only the all-areas brief; the per-area files are still written to the output folder.
+        // If the combined brief failed, fall back to listing the area briefs so there is still something to open.
+        const shownBriefs = pack ? [pack] : ok;
+        if (shownBriefs.length) {
+          let html = `<div style="font-size:12px;line-height:1.6;"><strong>${flyEsc(options.clientName || customerPrefix || 'Migration')}</strong> &middot; generated ${flyEsc(new Date().toLocaleString())}<br><br>`;
+          shownBriefs.forEach(b => {
+            const s = b.summary;
+            html += b === pack
+              ? `<div style="margin-bottom:12px;"><strong>All areas</strong> &mdash; executive brief for email (summary page + one page per area)`
+              : `<div style="margin-bottom:12px;"><strong>${flyEsc(b.workload)}</strong> &mdash; ${flyEsc(b.project)}`;
+            if (b.pdfPath) html += ` &middot; <a href="#" data-open-path="${flyEsc(b.pdfPath)}">PDF</a>`;
+            if (b.htmlPath) html += ` &middot; <a href="#" data-open-path="${flyEsc(b.htmlPath)}">HTML</a>`;
+            html += '<br>';
+            if (b.source && b !== pack) html += `<span style="opacity:.7">Source: ${flyEsc(b.source)}</span><br>`;
+            if (s && s.m) {
+              html += `Mappings: ${flyNum(s.m.total)} total, ${flyNum(s.m.finished)} finished, ${flyNum(s.m.exceptions)} with exceptions, ${flyNum(s.m.failed)} failed<br>`;
+              html += (s.source === 'api' ? '' : `Objects migrated: ${flyNum(s.m.ok)} &middot; `) + `Data: ${typeof s.m.gb === 'number' ? s.m.gb.toFixed(1) : '-'} GB<br>`;
+              if (s.sec) html += `Permissions: ${flyNum(s.sec.ok)} / ${flyNum(s.sec.total)} OK<br>`;
+              if (s.links) html += `Sharing links: ${flyNum(s.links.total)} total, ${flyNum(s.links.anyoneEdit)} "anyone can edit"<br>`;
+            }
+            html += '</div>';
+          });
+          html += '</div>';
+          flyBriefPreviewContent.innerHTML = html;
+          flyBriefPreviewContent.querySelectorAll('[data-open-path]').forEach(a => {
+            a.addEventListener('click', (e) => { e.preventDefault(); window.electronAPI.openPath(a.dataset.openPath); });
+          });
+          flyBriefPreview.classList.remove('hidden');
         }
       } catch (err) {
         console.error('Generate FLY Brief error:', err);
         flyBriefLogOutput.textContent += `\n❌ Error: ${err.message}\n`;
       } finally {
+        window.electronAPI.offPsOutput();
+        if (stopBtn) stopBtn.style.display = 'none';
         generateFlyBriefBtn.disabled = false;
-        generateFlyBriefBtn.textContent = '📄 Generate Brief';
+        generateFlyBriefBtn.innerHTML = '<span class="btn-icon">📄</span> Generate Brief';
       }
     });
   }
 
-  // Download PDF button
+  // ── Fly TechTeam Report: interactive drill-down HTML (no PDF), opened automatically by main.js ──
+  const genTechBtn = document.getElementById('generateFlyTechBtn');
+  const techCustSel = document.getElementById('flyTechCustomer');
+  if (techCustSel) techCustSel.addEventListener('change', () => {
+    document.getElementById('flyTechReportsFolder').value = getFlyReportsFolder(techCustSel.value);
+  });
+  // Executive Brief: say when a customer's downloaded reports folder (set on the TechTeam screen) will be used
+  const briefCust = document.getElementById('flyBriefCustomer'), briefNote = document.getElementById('flyBriefReportsNote');
+  const updateBriefNote = () => {
+    const f = getFlyReportsFolder(briefCust.value);
+    briefNote.textContent = f ? 'Using downloaded FLY reports from ' + f + ' (folder set on the Fly TechTeam Report screen). Reports older than 7 days are re-run in FLY.' : '';
+    briefNote.classList.toggle('hidden', !f);
+  };
+  if (briefCust && briefNote) { briefCust.addEventListener('change', updateBriefNote); briefCust.addEventListener('input', updateBriefNote); }
+  if (genTechBtn) {
+    const techLog = document.getElementById('flyTechLog'), techOut = document.getElementById('flyTechLogOutput');
+    const openTechBtn = document.getElementById('openFlyTechBtn'), openTechFolderBtn = document.getElementById('openFlyTechFolderBtn');
+    genTechBtn.addEventListener('click', async () => {
+      const customerPrefix = document.getElementById('flyTechCustomer').value.trim();
+      if (!customerPrefix) { alert('Please select a customer'); return; }
+      if (!(await ensureCurrentBuild())) { alert('The Migration Toolkit has been updated. Close the app completely and reopen it, then run the TechTeam report again.'); return; }
+      const exportFolder = document.getElementById('flyTechReportsFolder').value.trim();
+      setFlyReportsFolder(customerPrefix, exportFolder);   // remembered for this customer (TechTeam + Executive Brief)
+      techLog.classList.remove('hidden');
+      openTechBtn.classList.add('hidden'); openTechFolderBtn.classList.add('hidden');
+      showFlyReportActions(techLog, [], 'flyTechActions');
+      techOut.textContent = `Building the TechTeam report for "${customerPrefix}"${exportFolder ? ' from ' + exportFolder + ' + live FLY status' : ' from live FLY status'}...\n\n`;
+      genTechBtn.disabled = true;
+      const stopBtn = document.getElementById('globalStopBtn');
+      if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = '■ Stop Script'; stopBtn.style.display = 'inline-flex'; }
+      window.electronAPI.onPsOutput((text) => {
+        // keep the log readable: drop the per-part progress lines of large multi-file reports
+        const shown = text.split(/(?<=\n)/).filter(l => !/objects\(\d+\)\.csv:/.test(l)).join('');
+        if (!shown) return;
+        techOut.textContent += shown;
+        techOut.scrollTop = techOut.scrollHeight;
+      });
+      try {
+        const result = await window.electronAPI.generateFlyBrief({ customerPrefix, mode: 'tech', exportFolder });
+        // only ever offer the TechTeam report itself (never an executive brief from the same run)
+        const report = (result.briefs || []).find(b => b.status === 'OK' && b.workload === 'TechTeam' && b.htmlPath);
+        if (result.success && report) {
+          techOut.textContent += `\n✅ TechTeam report ready and opened in your browser:\n   ${report.htmlPath}\n`;
+          openTechBtn.classList.remove('hidden'); openTechBtn.setAttribute('data-path', report.htmlPath);
+        } else {
+          techOut.textContent += `\n❌ ${result.error || 'The report was not built - see the log above.'}\n`;
+        }
+        if (result.outputFolder) { openTechFolderBtn.classList.remove('hidden'); openTechFolderBtn.setAttribute('data-path', result.outputFolder); }
+        showFlyReportActions(techLog, result.actions, 'flyTechActions');
+      } catch (err) {
+        techOut.textContent += `\n❌ Error: ${err.message}\n`;
+      } finally {
+        window.electronAPI.offPsOutput();
+        if (stopBtn) stopBtn.style.display = 'none';
+        genTechBtn.disabled = false;
+        techOut.scrollTop = techOut.scrollHeight;
+      }
+    });
+    [openTechBtn, openTechFolderBtn].forEach(b => b && b.addEventListener('click', () => {
+      const p = b.getAttribute('data-path'); if (p) window.electronAPI.openPath(p);
+    }));
+  }
+
   if (downloadFlyBriefBtn) {
-    downloadFlyBriefBtn.addEventListener('click', async () => {
-      const pdfPath = downloadFlyBriefBtn.getAttribute('data-pdf-path');
-      if (pdfPath) {
-        await window.electronAPI.openPath(pdfPath);
-      }
+    downloadFlyBriefBtn.addEventListener('click', () => {
+      const p = downloadFlyBriefBtn.getAttribute('data-pdf-path');
+      if (p) window.electronAPI.openPath(p);
     });
   }
-
-  // Open output folder button
   if (openFlyBriefBtn) {
-    openFlyBriefBtn.addEventListener('click', async () => {
-      const outputPath = openFlyBriefBtn.getAttribute('data-output-path');
-      if (outputPath) {
-        await window.electronAPI.openPath(outputPath);
-      }
+    openFlyBriefBtn.addEventListener('click', () => {
+      const p = openFlyBriefBtn.getAttribute('data-output-path');
+      if (p) window.electronAPI.openPath(p);
     });
   }
 
