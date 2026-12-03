@@ -939,6 +939,15 @@ if ([string]::IsNullOrWhiteSpace($Domain)) {
 }
 $Domain = $Domain.Trim().ToLower().TrimStart('@')
 if ([string]::IsNullOrWhiteSpace($Domain)) { throw "No domain supplied." }
+# A *.onmicrosoft.com name is a tenant's own name - for a customer it is the NEW (target) tenant,
+# which has nothing in the source to find. Stop before archiving anything or signing in (v2.9.268).
+if ($Domain -match '\.onmicrosoft\.com$') {
+    Write-Host ''
+    Write-Host "ERROR: '$Domain' is a tenant's own onmicrosoft.com name, not the domain being migrated." -ForegroundColor Red
+    Write-Host '       Discovery searches the source tenant for the customer''s real email domain (e.g. comlab-ulm.de).' -ForegroundColor Red
+    Write-Host '       Check Settings > Customers: the Domain column should hold that email domain, not the target tenant.' -ForegroundColor Red
+    exit 1
+}
 $DomainPrefix = ($Domain -split '\.')[0]
 
 # ─────────────────────────────────────────────────────────────

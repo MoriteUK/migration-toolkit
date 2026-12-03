@@ -1,7 +1,14 @@
 {
-  "version": "2.9.267",
+  "version": "2.9.268",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.268",
+      "date": "2026-12-03",
+      "changes": [
+        "M365 Discovery refuses a *.onmicrosoft.com domain (a tenant's own name - for a customer, the target tenant) and says to use the customer's real email domain, before archiving anything or signing in. A run for comlabulm.onmicrosoft.com searched ourvolaris for the target's name and found nothing"
+      ]
+    },
     {
       "version": "2.9.267",
       "date": "2026-12-03",
