@@ -1,7 +1,16 @@
 {
-  "version": "2.9.269",
+  "version": "2.9.270",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.270",
+      "date": "2026-12-03",
+      "changes": [
+        "Refresh Discovery Cache fixed and simplified. It now does the one thing Discovery uses: it saves the list of every SharePoint site in the source tenant as tenant-sites.json, so M365 Discovery skips its own SharePoint sign-in for 7 days. The refresh loads the SharePoint module natively in PowerShell 7 (the old Windows PowerShell-only import failed with 'no valid module file'), signs in through your browser, and exits with an error when it fails, so the panel no longer says 'All caches refreshed' after a failure",
+        "The tenant-sites cache moves to %LOCALAPPDATA%\\FlyMigration. The old spot next to the scripts is read-only when the app is installed under C:\\Program Files, so Discovery could never save its cache there and had to sign in to SharePoint on every run. Discovery reads both locations and uses the newer file",
+        "Removed the Teams Channels and Distribution Groups cache refreshes (and Refresh Everything). Nothing has read those caches since the v2.9.128 engine change, and their helper functions were removed then too, so both failed with 'term not recognized' on every run (the open bug noted in v2.9.149)"
+      ]
+    },
     {
       "version": "2.9.269",
       "date": "2026-12-03",

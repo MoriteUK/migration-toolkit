@@ -611,6 +611,17 @@ function Resolve-SPOExecutable {
     return 'pwsh.exe'
 }
 
+# Tenant-sites cache (v2.9.270): saved per user in %LOCALAPPDATA%\FlyMigration, which is always
+# writable - the script folder is read-only when the app is installed under Program Files, so
+# the cache could never be saved there. The script folder is still read (legacy location).
+function Get-TenantSitesCacheDir { Join-Path $env:LOCALAPPDATA 'FlyMigration' }
+function Find-TenantSitesCache {
+    $dirs = @(Get-TenantSitesCacheDir)
+    $dirs += if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+    @(foreach ($d in $dirs) { Get-ChildItem -Path $d -Filter 'tenant-sites.json' -File -ErrorAction SilentlyContinue }) |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+
 # ─────────────────────────────────────────────────────────────
 # GRAPH HELPERS
 # ─────────────────────────────────────────────────────────────
@@ -1249,8 +1260,7 @@ if ($true) {
 
     # If a tenant-sites cache file exists and is recent, we don't need SPO sign-in at all.
     $skipSpoPrompt = $false
-    $cacheBaseDirCheck = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-    $cacheCandCheck = @(Get-ChildItem -Path $cacheBaseDirCheck -Filter 'tenant-sites.json' -File -ErrorAction SilentlyContinue)
+    $cacheCandCheck = @(Find-TenantSitesCache)
     if ($cacheCandCheck.Count -gt 0) {
         $newest = $cacheCandCheck | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         $ageDays = ((Get-Date) - $newest.LastWriteTime).TotalDays
@@ -1424,12 +1434,14 @@ catch {
 
                         # Also write a persistent cache in the script folder so the next discovery
                         # run skips the SPO sign-in entirely (valid for 7 days).
-                        $cacheDest     = Join-Path $PSScriptRoot 'tenant-sites.json'
-                        $cacheMetaDest = Join-Path $PSScriptRoot 'tenant-sites.meta.json'
+                        $cacheDirOut   = Get-TenantSitesCacheDir
+                        $cacheDest     = Join-Path $cacheDirOut 'tenant-sites.json'
+                        $cacheMetaDest = Join-Path $cacheDirOut 'tenant-sites.meta.json'
                         try {
+                            New-Item -ItemType Directory -Path $cacheDirOut -Force | Out-Null
                             Copy-Item $spoJsonPath $cacheDest -Force
                             $siteCount = @(Get-Content $cacheDest -Raw | ConvertFrom-Json).Count
-                            @{ ExportedAt = (Get-Date -Format 'o'); SiteCount = $siteCount; TenantTag = $Domain } |
+                            @{ ExportedAt = (Get-Date -Format 'o'); SiteCount = $siteCount; TenantTag = $SourceTenant } |
                                 ConvertTo-Json | Set-Content $cacheMetaDest -Encoding UTF8 -Force
                             Write-Log "Persistent SPO cache saved: tenant-sites.json  ($siteCount sites, valid 7 days)" -Level SUCCESS
                         } catch {
@@ -2580,12 +2592,12 @@ try {
         # ── Strategy 0 (fastest): use a pre-exported tenant sites cache, if present ──
         # The companion script export-tenant-sites.ps1 produces tenant-sites_<tag>.json
         # next to itself. When found and recent, we load it instead of calling SPO mid-run.
-        $cacheBaseDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-        $cacheCandidates = @(Get-ChildItem -Path $cacheBaseDir -Filter 'tenant-sites.json' -File -ErrorAction SilentlyContinue)
+        $cacheBaseDir = "$(Get-TenantSitesCacheDir) or $(if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path })"
+        $cacheCandidates = @(Find-TenantSitesCache)
         if ($cacheCandidates.Count -gt 0) {
-            # Pick the most recent .json (in case multiple tenants are cached)
-            $cacheFile = $cacheCandidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-            $metaFile  = Join-Path $cacheBaseDir ($cacheFile.BaseName + '.meta.json')
+            # Newest of the per-user and legacy script-folder copies
+            $cacheFile = $cacheCandidates[0]
+            $metaFile  = Join-Path $cacheFile.DirectoryName ($cacheFile.BaseName + '.meta.json')
             $exportedAt = $null
             $siteCount  = $null
             $cacheTenantTag = $null
