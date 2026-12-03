@@ -822,13 +822,32 @@ async function setup() {
     process.exit(4);
   }
 
-  const browser = await chromium.launch({ channel: 'msedge', headless: HEADLESS });
-  const context = await browser.newContext({ storageState: STORAGE_STATE });
-  const page    = await context.newPage();
+  // v2.9.282: run setup in the same REAL Edge window/profile as Sign in to AOS (see openSignInBrowser).
+  // The consent windows then open in normal Edge, so the admin can pick "Use another account" and
+  // Okta/FastPass prompts are not blocked. Saved session cookies are added first (session-only
+  // cookies do not survive in the profile once Edge closes).
+  const { context, page: firstPage, close: closeBrowser } = await openSignInBrowser('about:blank');
+  const browser = { close: closeBrowser };
+  try {
+    const saved = JSON.parse(fs.readFileSync(STORAGE_STATE, 'utf8'));
+    if (saved.cookies && saved.cookies.length) await context.addCookies(saved.cookies);
+  } catch (e) { logWarn(`could not load saved session cookies: ${e.message}`); }
+  const page = firstPage;
 
   page.on('pageerror',     err => logWarn(`page error: ${err.message}`));
   page.on('console',       msg => { if (msg.type() === 'error') logWarn(`console: ${msg.text()}`); });
   page.on('requestfailed', req => logWarn(`req failed: ${req.method()} ${req.url()}`));
+  const shortUrl = u => { try { const x = new URL(u); return x.host + x.pathname; } catch { return String(u).slice(0, 120); } };
+  page.on('close', () => logWarn('[main] page closed'));
+  context.on('page', p => {
+    logInfo(`[window] opened ${shortUrl(p.url())}`);
+    p.on('framenavigated', f => { if (f === p.mainFrame()) logInfo(`[window] -> ${shortUrl(f.url())}`); });
+    p.on('close', () => logInfo('[window] closed'));
+  });
+  let anyFailed = false;
+  const why = err => /has been closed/i.test(err.message)
+    ? 'the browser window was closed before this step finished - leave Edge open until setup ends'
+    : err.message.split('\n')[0];
 
   // Verify session is alive
   logStep('navigating to dashboard to verify session');
@@ -855,7 +874,8 @@ async function setup() {
     } catch (err) {
       await dumpFailure(page, `${task.id}-tenant`, err);
       emit({ id: task.id, status: 'FAILED',
-             message: `Tenant step failed: ${err.message.split('\n')[0]}  (see ${RUN_DIR})` });
+             message: `Tenant step failed: ${why(err)}  (see ${RUN_DIR})` });
+      anyFailed = true;
       continue;
     }
 
@@ -868,13 +888,15 @@ async function setup() {
     } catch (err) {
       await dumpFailure(page, `${task.id}-app`, err);
       emit({ id: task.id, status: 'FAILED',
-             message: `App profile step failed: ${err.message.split('\n')[0]}  (see ${RUN_DIR})` });
+             message: `App profile step failed: ${why(err)}  (see ${RUN_DIR})` });
+      anyFailed = true;
     }
   }
 
   await browser.close();
   logInfo('==== SETUP MODE END ====');
   emit({ event: 'done', message: `Log: ${LOG_FILE}` });
+  if (anyFailed) process.exitCode = 1; // so Aos-Setup.ps1 and the app report a failure, not "Setup complete"
 }
 
 // Navigate directly to the AOS management portal page for 'tenant' or 'app'.

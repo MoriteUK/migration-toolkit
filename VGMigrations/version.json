@@ -1,7 +1,15 @@
 {
-  "version": "2.9.281",
+  "version": "2.9.282",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.282",
+      "date": "2026-12-03",
+      "changes": [
+        "AOS Setup (tenant, app profile, admin consent) runs in the same real Edge window/profile as Sign in to AOS, so the Microsoft consent windows open in normal Edge: pick 'Use another account' and sign in as the target tenant's Global Admin. The automated browser carried your own Okta-federated Microsoft sign-in into the consent window and could stall or close",
+        "If a tenant or app profile step fails, AOS Setup now reports a failure instead of 'Setup complete'; closing the browser mid-setup gets a plain message. run.log lists every window the setup opens"
+      ]
+    },
     {
       "version": "2.9.281",
       "date": "2026-12-03",
