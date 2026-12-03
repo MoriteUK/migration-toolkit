@@ -108,10 +108,14 @@ async function login() {
   await page.goto(FLY_URL);
 
   try {
-    // FLY_LOGIN_TIMEOUT_MIN lets callers wait longer for an interactive sign-in (default 5 minutes)
-    const loginMinutes = Math.max(1, parseInt(process.env.FLY_LOGIN_TIMEOUT_MIN, 10) || 5);
-    await page.waitForURL(/fly\.avepointonlineservices\.com\/#\//, { timeout: loginMinutes * 60 * 1000 });
+    // v2.9.277: wait for the SIGNED-IN portal (its Dashboard button - the same check create mode
+    // uses), not just the URL. The URL already matches before the portal redirects to Microsoft
+    // sign-in, so the old URL wait finished at once, saved an unsigned session and closed the
+    // browser while the sign-in box was still on screen.
+    await page.locator('button[aria-label="Dashboard"]').first()
+      .waitFor({ state: 'visible', timeout: 5 * 60 * 1000 });
     await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => {});
+    logInfo(`Signed in - portal dashboard visible (${page.url()})`);
   } catch (err) {
     logError(`Login timeout: ${err.message}`);
     emit({ event: 'error', message: 'Timed out waiting for sign-in.' });
@@ -126,7 +130,16 @@ async function login() {
   try {
     await page.goto('https://www.avepointonlineservices.com/#/dashboard');
     await page.waitForLoadState('load', { timeout: 20_000 }).catch(() => {});
-    await page.waitForTimeout(2000); // let any SSO redirect settle
+    await page.waitForTimeout(3000); // let any SSO redirect start
+    // v2.9.277: if it is on a Microsoft sign-in page, give the user time to finish it
+    // (up to 5 min) instead of saving a half-signed-in session.
+    const onAuth = u => /login\.microsoftonline\.com|login\.microsoft\.com|login\.live\.com/i.test(u);
+    if (onAuth(page.url())) {
+      emit({ event: 'info', message: 'Finish the sign-in for the AOS management portal in the browser...' });
+      await page.waitForURL(u => /www\.avepointonlineservices\.com/i.test(u.toString()) && !onAuth(u.toString()), { timeout: 300_000 });
+      await page.waitForLoadState('load', { timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(2000);
+    }
   } catch (err) {
     logWarn(`AOS portal visit failed: ${err.message}`);
   }
@@ -440,21 +453,6 @@ async function pickFirstNonNoneOption(page) {
   return '';
 }
 
-// Click the first of several possible option labels that is showing in an
-// open dropdown. Returns the label clicked, or '' if none of them is present
-// (never throws - lets the caller report which form change broke it).
-async function pickFirstAvailableOption(page, needles) {
-  for (const needle of needles) {
-    const re = new RegExp(escapeRegex(needle), 'i');
-    const opt = page.locator('[role="option"], .fui-Option, li').filter({ hasText: re }).first();
-    if (await opt.isVisible({ timeout: 1_500 }).catch(() => false)) {
-      await opt.click();
-      return needle;
-    }
-  }
-  return '';
-}
-
 async function pickDropdownOptionContaining(page, needle) {  // Match option by title attribute (exact), then by visible text (substring).
   // Fluent UI v9 uses .fui-Option with role="option" and a title attribute.
   const escaped = needle.replace(/"/g, '\\"');
@@ -595,18 +593,8 @@ async function createOneConnection(page, task) {
     await authDropdown.waitFor({ state: 'visible', timeout: 10_000 });
     await authDropdown.click();
     await page.waitForTimeout(300);
-    // AOS (Nov 2026) replaced Legacy / Modern authentication with
-    // "Delegated app authentication" / "Service account authentication".
-    // Delegated app is the equivalent of the old Modern choice: it is what
-    // brings up the delegated app profile field below. Try the new label
-    // first, then the old one, so either AOS version works.
-    const authChoice = await pickFirstAvailableOption(page,
-      ['Delegated app authentication', 'Modern authentication']);
-    if (!authChoice) {
-      throw new Error('Authentication dropdown has neither "Delegated app authentication" nor ' +
-                      '"Modern authentication" - the AOS form has changed again; see the screenshot');
-    }
-    logStep(`${task.id} picked "${authChoice}"`);
+    logStep(`${task.id} pick "Modern authentication"`);
+    await pickDropdownOptionContaining(page, 'Modern authentication');
     await page.waitForTimeout(600); // wait for auth menu to close + downstream list to refresh
   } else {
     logStep(`${task.id} Service account authentication field not present - skipping`);
@@ -617,20 +605,13 @@ async function createOneConnection(page, task) {
   // that use delegated app auth exclusively, e.g. Teams Chat Destination).
   // Guard with a visibility check instead of a hard waitFor so a further AOS
   // relabel/relayout logs a clear skip instead of crashing the whole task.
-  // Label is "Microsoft delegated app profile" on older AOS forms; accept a
-  // plain "Delegated app profile" too in case the Nov 2026 relabel reached it.
-  const delegatedLabelXpath = 'xpath=//label[' +
-    'starts-with(normalize-space(.), "Microsoft delegated app profile") or ' +
-    'starts-with(normalize-space(.), "Delegated app profile")' +
-    ']';
-  const delegatedLabel = page.locator(delegatedLabelXpath).first();
+  const delegatedLabel = page.locator(
+    'xpath=//label[starts-with(normalize-space(.), "Microsoft delegated app profile")]'
+  ).first();
   let selectedDelegatedProfile = '';
   if (await delegatedLabel.isVisible({ timeout: 5_000 }).catch(() => false)) {
     logStep(`${task.id} open Microsoft delegated app profile dropdown`);
-    const delegatedDropdown = page.locator(`${delegatedLabelXpath}/following::*[@role="combobox"][1]`).first();
-    await delegatedDropdown.waitFor({ state: 'visible', timeout: 10_000 });
-    await delegatedDropdown.click();
-    await page.waitForTimeout(300);
+    await openDropdownAfterLabel(page, 'Microsoft delegated app profile');
     selectedDelegatedProfile = await pickFirstNonNoneOption(page);
     logStep(`${task.id} Delegated app profile selected: "${selectedDelegatedProfile}"`);
   } else {

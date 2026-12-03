@@ -47,3 +47,6 @@ test-output/
 
 # Tenant-wide discovery cache dumps (user/site/group data - never commit; retired in v2.9.270)
 VGMigrations/Assessment/Cache/
+
+# Customer data exports (mailbox access groups etc.)
+VGMigrations/*-MailboxAccessGroups_*.csv

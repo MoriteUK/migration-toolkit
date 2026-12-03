@@ -16,67 +16,6 @@
     #avepointConnectionsView .mapping-area .btn-compact            { padding: 3px 8px; font-size: 12px; height: 26px; }
     #avepointConnectionsView .view-title                           { margin-bottom: 10px; }
     #avepointConnectionsView .form-actions                         { margin-top: 10px !important; padding-top: 10px !important; }
-    /* Jobs panel (Home page) - deliberately quiet: just enough to know when to start the next stage */
-    .jobs-panel        { margin-top: 8px; font-size: 13px; color: #4b5563; }
-    .jobs-head         { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid #e5e7eb; }
-    .jobs-title        { font-weight: 600; font-size: 14px; color: #374151; }
-    .jobs-checked      { font-size: 12px; color: #9ca3af; margin-right: auto; }
-    .jobs-link         { border: 0; background: none; padding: 0; font-size: 12px; color: #9ca3af; cursor: pointer; }
-    .jobs-link:hover   { color: #374151; text-decoration: underline; }
-    .jobs-error        { font-size: 12px; color: #b91c1c; margin-bottom: 8px; }
-    .jobs-sub          { font-weight: 400; color: #9ca3af; font-size: 11px; margin-left: 4px; }
-    .jobs-table        { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid #eceef3; border-radius: 8px; overflow: hidden; font-variant-numeric: tabular-nums; }
-    .jobs-table th, .jobs-table td { padding: 9px 10px; text-align: center; border-bottom: 1px solid #f3f4f6; }
-    .jobs-table tr.grp th { font-size: 12px; font-weight: 600; color: #374151; padding-bottom: 2px; border-bottom: 0; }
-    .jobs-table tr.sub th { font-size: 10px; font-weight: 500; color: #9ca3af; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
-    .jobs-table th.wl, .jobs-table td.wl { text-align: left; padding-left: 16px; width: 18%; }
-    .jobs-table td.wl  { font-weight: 600; color: #374151; }
-    /* thin divider before each stage group */
-    .jobs-table tr.grp th[data-box], .jobs-table .g { border-left: 1px solid #f0f1f4; }
-    .jobs-table tbody tr:last-child td { border-bottom: 0; }
-    .jobs-table tbody tr:hover td { background: #fafbfc; }
-    .jobs-table td     { color: #d1d5db; }                 /* zeros fade away */
-    .jobs-table td.n-run  { color: #2563eb; font-weight: 600; }
-    .jobs-table td.n-done { color: #4b5563; }
-    .jobs-table td.n-fail { color: #dc2626; font-weight: 600; background: #fef6f6; }
-    .jobs-table tr.noproj td { color: #d1d5db; }
-    .jobs-table tr.noproj td.wl { color: #b6bcc6; font-weight: 400; }
-    .jobs-table tfoot td { border-top: 1px solid #e5e7eb; border-bottom: 0; font-size: 12px; background: #fafbfc; }
-    .jobs-table tfoot td.wl { font-weight: 500; color: #6b7280; }
-    .jobs-table.flash td { background: #f0fdf4; transition: background .6s; }
-    .jobs-stage-msg    { font-size: 12px; color: #6b7280; }
-    .jobs-stage-btn    { margin-left: 2px; white-space: nowrap; }
-    .jobs-head         { flex-wrap: wrap; row-gap: 6px; }
-    .jobs-title, .jobs-checked, .jobs-link { white-space: nowrap; }
-    .jobs-table td.click { cursor: pointer; }
-    .jobs-table td.click:hover { text-decoration: underline; outline: 1px solid #dbe3f0; outline-offset: -3px; border-radius: 3px; }
-    .jobs-detail-overlay { position: fixed; inset: 0; background: rgba(17, 24, 39, .25); display: flex; align-items: flex-start; justify-content: center; padding-top: 8vh; z-index: 1000; }
-    .jobs-detail-overlay.hidden { display: none; }
-    .jobs-detail       { background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.18); width: min(1100px, 90vw); max-height: 78vh; display: flex; flex-direction: column; }
-    .jobs-detail-head  { display: flex; align-items: baseline; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #eceef3; }
-    .jobs-detail-head .jobs-checked { margin-right: auto; }
-    .jobs-detail-body  { overflow-y: auto; padding: 4px 18px 14px; font-size: 12px; }
-    .jobs-detail-body table { width: 100%; border-collapse: collapse; }
-    .jobs-detail-body th { text-align: left; font-size: 10px; font-weight: 500; color: #9ca3af; text-transform: uppercase; letter-spacing: .04em; padding: 8px 8px 6px 0; position: sticky; top: 0; background: #fff; }
-    .jobs-detail-body td { padding: 6px 8px 6px 0; border-top: 1px solid #f3f4f6; color: #374151; word-break: break-all; }
-    .jobs-detail-body td.st-Failed { color: #dc2626; }
-    .jobs-detail-body td.dim { color: #9ca3af; white-space: nowrap; word-break: normal; }
-    .jobs-detail-note  { color: #9ca3af; padding: 18px 0; }
-    .jobs-tracked      { margin-top: 18px; }
-    .jobs-tracked-title { font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
-    .jobs-list         { display: flex; flex-direction: column; gap: 3px; }
-    .jobs-tracked:has(.jobs-list:empty) { display: none; }
-    .jobs-row          { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9ca3af; }
-    .jobs-row .who     { white-space: nowrap; color: #6b7280; min-width: 140px; }
-    .jobs-row .stage   { white-space: nowrap; color: #6b7280; min-width: 90px; }
-    .jobs-row .what    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-    .jobs-row .state   { white-space: nowrap; }
-    .jobs-row .state.running  { color: #60a5fa; }
-    .jobs-row .state.ok       { color: #22c55e; }
-    .jobs-row .state.bad      { color: #ef4444; }
-    .jobs-row.sel .who { color: #374151; font-weight: 600; }
-    .jobs-row .x       { cursor: pointer; color: #d1d5db; border: 0; background: none; padding: 0 2px; font-size: 11px; }
-    .jobs-row .x:hover { color: #6b7280; }
     .workload-checkboxes { display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:7px 0 2px; }
     .workload-checkboxes label { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--color-ink); cursor:pointer; user-select:none; white-space:nowrap; }
     .workload-checkboxes input[type=checkbox] { width:14px; height:14px; margin:0; cursor:pointer; }
@@ -95,20 +34,6 @@
     #configTab .form-row                          { gap: 8px; margin-bottom: 0; }
     #configTab .form-actions                      { margin: 2px 0 4px; }
     #configTab .form-help                         { font-size: 11px; margin-top: 2px; line-height: 1.4; }
-
-    /* Source → Target menu: workload sub-headings, S/T tags, taller submenu */
-    #submenu-sourcetarget.expanded { max-height: 1100px; }
-    .sidebar-subheader { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px;
-                         color: #9CA3AF; padding: 10px 12px 2px 52px; }
-    .sidebar-subitem .st-tag { margin-left: auto; }
-    .st-tag { display: inline-block; font-size: 9px; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 4px;
-              letter-spacing: 0.3px; vertical-align: middle; text-transform: uppercase; }
-    .st-tag.st-source { background: #FEF3C7; color: #92400E; }
-    .st-tag.st-target { background: #DBEAFE; color: #1E40AF; }
-    .form-card-title .st-tag { margin-left: 6px; font-size: 10px; }
-    pre.st-log { background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px;
-                 line-height:1.5; padding:14px 16px; border-radius:6px; max-height:420px; overflow-y:auto; white-space:pre-wrap;
-                 word-break:break-all; margin:12px 0 0; min-height:80px; }
   </style>
 </head>
 <body>
@@ -161,66 +86,18 @@
             </button>
           </div>
 
-          <!-- Source → Target - Expandable: capture from the source, recreate on the target, by workload -->
-          <button type="button" class="sidebar-item sidebar-item-expandable" data-menu="sourcetarget">
-            <span class="sidebar-icon">🔁</span>
-            <span class="sidebar-label">Source → Target</span>
+          <!-- Migration - Expandable -->
+          <button type="button" class="sidebar-item sidebar-item-expandable" data-menu="migration">
+            <span class="sidebar-icon">📦</span>
+            <span class="sidebar-label">Migration</span>
             <span class="sidebar-arrow">›</span>
           </button>
-          <div class="sidebar-submenu" id="submenu-sourcetarget">
-            <div class="sidebar-subheader">Exchange</div>
-            <button type="button" class="sidebar-subitem" data-view="migration-new-dgs">
-              <span class="sidebar-sublabel">Create Target DLs</span><span class="st-tag st-target">T</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-add-dg-members">
-              <span class="sidebar-sublabel">Add DL Members</span><span class="st-tag st-target">T</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="migration-update-dg-domain">
-              <span class="sidebar-sublabel">Update Target DL Domain</span><span class="st-tag st-target">T</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-dl-external-senders">
-              <span class="sidebar-sublabel">DL External Senders</span><span class="st-tag st-target">T</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="target-mail-contacts">
-              <span class="sidebar-sublabel">Create Target Contacts</span><span class="st-tag st-target">T</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="target-mailbox-permissions">
-              <span class="sidebar-sublabel">Restore Mailbox Permissions</span><span class="st-tag st-target">T</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-restore-proxy">
-              <span class="sidebar-sublabel">Restore Proxy Addresses</span><span class="st-tag st-target">T</span>
-            </button>
-
-            <div class="sidebar-subheader">Teams &amp; Groups</div>
-            <button type="button" class="sidebar-subitem" data-view="misc-domain-teams">
-              <span class="sidebar-sublabel">List Domain Team Memberships</span><span class="st-tag st-source">S</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="post-migration-team-memberships">
-              <span class="sidebar-sublabel">Restore Team Memberships</span><span class="st-tag st-source">S</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="source-group-guests">
-              <span class="sidebar-sublabel">List Team &amp; Group Guests</span><span class="st-tag st-source">S</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-invite-external">
-              <span class="sidebar-sublabel">Invite External Users</span><span class="st-tag st-target">T</span>
-            </button>
-            <button type="button" class="sidebar-subitem" data-view="misc-teams">
-              <span class="sidebar-sublabel">Set Teams Owners</span><span class="st-tag st-target">T</span>
-            </button>
-
-            <div class="sidebar-subheader">OneDrive</div>
+          <div class="sidebar-submenu" id="submenu-migration">
             <button type="button" class="sidebar-subitem" data-view="misc-onedrive">
-              <span class="sidebar-sublabel">Provision OneDrives</span><span class="st-tag st-target">T</span>
+              <span class="sidebar-sublabel">Provision OneDrives</span>
             </button>
-
-            <div class="sidebar-subheader">SharePoint</div>
-            <button type="button" class="sidebar-subitem" data-view="misc-purge-spo">
-              <span class="sidebar-sublabel">Purge Deleted SPO Sites</span><span class="st-tag st-target">T</span>
-            </button>
-
-            <div class="sidebar-subheader">Devices</div>
-            <button type="button" class="sidebar-subitem" data-view="domain-retire-devices">
-              <span class="sidebar-sublabel">Retire Devices</span><span class="st-tag st-source">S</span>
+            <button type="button" class="sidebar-subitem" data-view="migration-new-dgs">
+              <span class="sidebar-sublabel">Create Target DLs</span>
             </button>
           </div>
 
@@ -294,8 +171,23 @@
             <span class="sidebar-arrow">›</span>
           </button>
           <div class="sidebar-submenu" id="submenu-postmigration">
+            <button type="button" class="sidebar-subitem" data-view="misc-restore-proxy">
+              <span class="sidebar-sublabel">Restore Proxy Addresses</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="domain-retire-devices">
+              <span class="sidebar-sublabel">Retire Devices</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="post-migration-team-memberships">
+              <span class="sidebar-sublabel">Restore Team Memberships</span>
+            </button>
             <button type="button" class="sidebar-subitem" data-view="post-migration-enable-ca">
               <span class="sidebar-sublabel">Enable CA Policies</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-dl-external-senders">
+              <span class="sidebar-sublabel">DL External Senders</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="migration-update-dg-domain">
+              <span class="sidebar-sublabel">Update Target DL Domain</span>
             </button>
           </div>
 
@@ -311,9 +203,6 @@
             <button type="button" class="sidebar-subitem" data-view="reports-fly-brief">
               <span class="sidebar-sublabel">FLY Executive Brief</span>
             </button>
-            <button type="button" class="sidebar-subitem" data-view="reports-fly-tech">
-              <span class="sidebar-sublabel">Fly TechTeam Report</span>
-            </button>
           </div>
 
           <div class="sidebar-divider"></div>
@@ -327,6 +216,18 @@
           <div class="sidebar-submenu" id="submenu-misc">
             <button type="button" class="sidebar-subitem" data-view="discovery-cache">
               <span class="sidebar-sublabel">Refresh Discovery Cache</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-add-dg-members">
+              <span class="sidebar-sublabel">Add DL Members</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-teams">
+              <span class="sidebar-sublabel">Set Teams Owners</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-invite-external">
+              <span class="sidebar-sublabel">Invite External Users</span>
+            </button>
+            <button type="button" class="sidebar-subitem" data-view="misc-purge-spo">
+              <span class="sidebar-sublabel">Purge Deleted SPO Sites</span>
             </button>
             <button type="button" class="sidebar-subitem" data-view="misc-baseline-status">
               <span class="sidebar-sublabel">Check Baseline Status</span>
@@ -382,58 +283,40 @@
           </div>
         </div>
 
-        <!-- Jobs: Verify / Scan / Sync for the customer picked above (live from FLY), plus every
-             tracked job started from the Migrate screen. Replaces the old stats tiles/workload bars. -->
-        <div id="jobsPanel" class="jobs-panel">
-          <div class="jobs-head">
-            <span class="jobs-title" id="jobsTitle">Select a customer above</span>
-            <span id="jobsCheckedAt" class="jobs-checked" title="FLY is checked every 3 minutes while anything is running"></span>
-            <span id="jobsStageMsg" class="jobs-stage-msg"></span>
-            <!-- Start a stage for the customer picked above, on all of its workloads (runs in the background) -->
-            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="Verify" title="Start Verify for this customer on all workloads">✓ Verify</button>
-            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="PreScan" title="Start Pre-Scan for this customer on all workloads">🔍 Pre-Scan</button>
-            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="FullMigration" title="Start a Full migration for this customer on all workloads">▶ Full</button>
-            <button type="button" class="btn btn-secondary btn-xs jobs-stage-btn" data-stage="IncrementalMigration" title="Start an Incremental migration for this customer on all workloads">↺ Incremental</button>
-            <button type="button" class="jobs-link" id="jobsClearBtn" title="Remove finished jobs from the lists">clear finished</button>
+        <!-- Dashboard Stats -->
+        <div class="dashboard-stats-row">
+          <div class="dashboard-stat-box">
+            <div class="stat-box-label">ITEMS IN SCOPE</div>
+            <div class="stat-box-value" id="statItemsInScope">-</div>
+            <div class="stat-box-detail" id="statItemsDetail">across 6 workloads</div>
           </div>
-          <div id="jobsError" class="jobs-error" style="display:none;"></div>
-          <!-- One row per workload; Verify / Scan / Sync each split into running / done / failed -->
-          <table class="jobs-table" id="jobsTable">
-            <thead>
-              <tr class="grp">
-                <th></th>
-                <th colspan="3" data-box="Verify">Verify</th>
-                <th colspan="3" data-box="Scan">Scan</th>
-                <th colspan="3" data-box="Sync">Sync <span class="jobs-sub">Full / Incremental</span></th>
-              </tr>
-              <tr class="sub">
-                <th class="wl">Workload</th>
-                <th>running</th><th>done</th><th>failed</th>
-                <th>running</th><th>done</th><th>failed</th>
-                <th>running</th><th>done</th><th>failed</th>
-              </tr>
-            </thead>
-            <tbody id="jobsTableBody"></tbody>
-            <tfoot id="jobsTableFoot"></tfoot>
-          </table>
-
-          <!-- Click a number: the mappings behind it -->
-          <div id="jobsDetailOverlay" class="jobs-detail-overlay hidden">
-            <div class="jobs-detail">
-              <div class="jobs-detail-head">
-                <span id="jobsDetailTitle" class="jobs-title"></span>
-                <span id="jobsDetailCount" class="jobs-checked"></span>
-                <button type="button" class="jobs-link" id="jobsDetailCopy" title="Copy the source accounts/sites, one per line - paste into FLY's search">copy list</button>
-                <span id="jobsDetailOpen"></span>
-                <button type="button" class="jobs-link" id="jobsDetailClose" title="Close">✕</button>
-              </div>
-              <div id="jobsDetailBody" class="jobs-detail-body"></div>
-            </div>
+          <div class="dashboard-stat-box">
+            <div class="stat-box-label">COMPLETED</div>
+            <div class="stat-box-value" id="statCompleted">-</div>
+            <div class="stat-box-detail" id="statCompletedPercent">-% of scope</div>
           </div>
+          <div class="dashboard-stat-box">
+            <div class="stat-box-label">IN PROGRESS</div>
+            <div class="stat-box-value" id="statInProgress">-</div>
+            <div class="stat-box-detail">actively migrating</div>
+          </div>
+          <div class="dashboard-stat-box dashboard-stat-attention">
+            <div class="stat-box-label">NEEDS ATTENTION</div>
+            <div class="stat-box-value" id="statNeedsAttention">-</div>
+            <div class="stat-box-detail" id="statAttentionDetail">- failed · - warnings</div>
+          </div>
+        </div>
 
-          <div class="jobs-tracked" id="jobsTracked">
-            <div class="jobs-tracked-title">Started from the toolkit</div>
-            <div class="jobs-list" id="jobsList"></div>
+        <!-- Progress by Workload -->
+        <div class="workload-progress-section">
+          <div class="workload-section-header">
+            <h2>Progress by workload</h2>
+            <button type="button" class="btn btn-secondary btn-sm" id="openMonitorBtn">
+              📊 Open monitor
+            </button>
+          </div>
+          <div class="workload-bars" id="workloadBars">
+            <!-- Workload bars will be dynamically generated here -->
           </div>
         </div>
       </div>
@@ -749,36 +632,23 @@
       <div id="avepointAosView" class="view-container hidden">
         <h2 class="view-title">AOS Setup</h2>
 
-        <div style="border-left:4px solid var(--color-accent); background:rgba(0,100,180,0.07); border-radius:6px; padding:10px 14px; margin-bottom:12px; font-size:13px; line-height:1.5;">
-          <strong>This whole page is for the TARGET (destination) tenant</strong>: the new tenant the customer is
-          migrating <em>into</em>, e.g. <code>mbufara.onmicrosoft.com</code>. It's the same tenant as the customer's
-          <strong>Domain</strong> in Settings &rarr; Customers.<br>
-          Don't enter or sign in to the <strong>source</strong> (old) tenant anywhere on this page.
-          <div style="margin-top:6px;">
-            Complete the three steps in order. Step 1 must finish before the Fly consent in Step 3 will succeed.
-            You'll be asked to sign in three times:
-            <ol style="margin:4px 0 0 18px; padding:0;">
-              <li><strong>Step 1:</strong> Microsoft sign-in as a <strong>Global Administrator of the target tenant</strong></li>
-              <li><strong>Step 2:</strong> AvePoint (AOS / Fly portal) sign-in with <strong>your own AvePoint account</strong>, not a customer account</li>
-              <li><strong>Step 3:</strong> Microsoft consent prompts: approve them as the <strong>target tenant account from Step 1</strong></li>
-            </ol>
-          </div>
-        </div>
+        <p class="form-help" style="margin-bottom: 12px;">
+          Complete the three steps below in order. Step 1 must finish before the Fly consent
+          in Step 3 will succeed.
+        </p>
 
         <!-- Step 1: Exchange Administrator role -->
         <div class="form-card form-card-compact" style="margin-bottom:12px;">
           <h3 class="form-card-title" style="display:flex;align-items:center;gap:8px;">
             <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-accent);color:#fff;font-size:11px;font-weight:700;flex-shrink:0;">1</span>
-            Assign Exchange Administrator Role <span style="font-weight:normal;font-size:12px;color:var(--color-text-muted)">(target tenant)</span>
+            Assign Exchange Administrator Role
           </h3>
-          <p class="form-help" style="margin-bottom:8px;">Gives the <strong>target tenant</strong> admin account the Exchange Administrator role. The Fly Exchange consent in Step 3 fails without it.
-            When the Microsoft sign-in window opens, sign in as a <strong>Global Administrator of the target tenant</strong>, not the source tenant.</p>
+          <p class="form-help" style="margin-bottom:8px;">Required before granting consent — the Fly Exchange consent will fail if the account doesn't already hold this role. Sign in with a <strong>Global Administrator</strong> account when prompted.</p>
 
           <div class="form-row" style="align-items:flex-end; gap:10px;">
             <div class="form-group flex-1" style="margin:0;">
-              <label class="form-label">Target tenant admin UPN <span style="font-weight:normal;color:var(--color-text-muted)">(the account that will approve the consent in Step 3)</span></label>
-              <input type="text" class="form-input form-input-compact" id="aosExchangeAdminUpn" placeholder="e.g. itvolaris@mbufara.onmicrosoft.com"
-                     title="An account in the TARGET (destination) tenant, usually the customer's admin account from Settings → Customers">
+              <label class="form-label">Account UPN <span style="font-weight:normal;color:var(--color-text-muted)">(the account that will approve the consent)</span></label>
+              <input type="text" class="form-input form-input-compact" id="aosExchangeAdminUpn" placeholder="e.g. admin@ourvolaris.onmicrosoft.com">
             </div>
             <button type="button" class="btn btn-primary btn-compact" id="aosAddExchangeAdminBtn" style="white-space:nowrap;">
               Assign Role
@@ -794,34 +664,27 @@
         <div class="form-card form-card-compact">
           <h3 class="form-card-title" style="display:flex;align-items:center;gap:8px;">
             <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-accent);color:#fff;font-size:11px;font-weight:700;flex-shrink:0;">2</span>
-            Enter Target Tenant &amp; Sign In to AOS
+            Sign In to AOS
           </h3>
-          <p class="form-help" style="margin-bottom:8px;">Enter the <strong>target (destination) tenant</strong> details below. Then click <em>Sign in to AOS</em> and sign in to the
-            AvePoint portal with <strong>your own AvePoint account</strong>. That saves a browser session the automation in Step 3 uses.
-            This sign-in is to AvePoint, not to the source or target Microsoft tenant.</p>
+          <p class="form-help" style="margin-bottom:8px;">Enter tenant details, then sign in to AOS to save a browser session for the automation.</p>
 
           <div class="form-row">
             <div class="form-group flex-1">
-              <label class="form-label">Display Name <span style="font-weight:normal;color:var(--color-text-muted)">(customer name)</span></label>
+              <label class="form-label">Display Name</label>
               <input type="text" class="form-input form-input-compact" id="aosDisplayName"
-                     placeholder="e.g. Fara"
-                     title="A friendly name for the customer, usually their Prefix in Settings → Customers. Used to name the app profile.">
+                     placeholder="e.g. OurVolaris">
             </div>
             <div class="form-group flex-1">
-              <label class="form-label">Search Code <span style="font-weight:normal;color:var(--color-text-muted)">(target tenant)</span></label>
+              <label class="form-label">Search Code</label>
               <input type="text" class="form-input form-input-compact" id="aosSearchCode"
-                     placeholder="e.g. mbufara"
-                     title="The TARGET tenant's .onmicrosoft.com name without the suffix (mbufara for mbufara.onmicrosoft.com), the same as the customer's Domain in Settings → Customers. Not the source tenant.">
+                     placeholder="e.g. ourvolaris">
             </div>
           </div>
-          <p class="form-help" style="margin:-4px 0 8px;">Search Code = the target tenant's <code>.onmicrosoft.com</code> name without the suffix,
-            e.g. <code>mbufara</code> for <code>mbufara.onmicrosoft.com</code>.</p>
 
           <div class="form-group">
             <label class="form-label">App Profile Name</label>
             <input type="text" class="form-input form-input-compact" id="aosProfileName"
-                   placeholder="e.g. Fara App"
-                   title="Name of the AOS app profile created for the target tenant. Defaults to Display Name + ' App'.">
+                   placeholder="e.g. OurVolaris App">
           </div>
 
           <div class="form-actions" style="margin-top:12px;">
@@ -835,8 +698,7 @@
               <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-accent);color:#fff;font-size:11px;font-weight:700;flex-shrink:0;">3</span>
               Create App Profile &amp; Grant Consent
             </h3>
-            <p class="form-help" style="margin-bottom:10px;">Browser automation connects the <strong>target tenant</strong> to AOS, creates its app profile and starts the consent flows.
-              When a Microsoft sign-in or consent window appears, sign in as the <strong>target tenant admin from Step 1</strong> and approve it.</p>
+            <p class="form-help" style="margin-bottom:10px;">Browser automation creates the app profile and walks through the consent flows. Approve any prompts that appear.</p>
             <button type="button" class="btn btn-primary btn-large" id="aosRunSetupBtn">
               🚀 Create App Profile &amp; Grant Consent
             </button>
@@ -1429,158 +1291,6 @@
         </div>
       </div>
 
-      <!-- Misc Scripts - List Domain Team Memberships -->
-      <div id="miscDomainTeamsView" class="view-container hidden">
-        <h2 class="view-title">List Domain Team Memberships</h2>
-
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Which Teams Does Each User in a Domain Belong To? (Source Tenant)</h3>
-          <p class="form-help">Lists every Team — and every private/shared channel — that users with an address in the chosen domain belong to in the SOURCE tenant, with their role (Owner / Member / Guest). Writes a CSV, so once the accounts have migrated you can grant the same access again — feed the CSV to <strong>Post Migration › Restore Team Memberships</strong> to re-add them as guests automatically. Standard channels aren't listed per user: they follow Team membership. Read-only. Sign in with a SOURCE tenant admin (Global Reader or Teams Administrator is enough) when the browser opens. It walks every Team in the tenant, so a large tenant can take a while.</p>
-
-          <div class="form-group-tight">
-            <label class="form-label">Domain</label>
-            <input type="text" class="form-input form-input-compact" id="domainTeamsDomain" list="domainTeamsDomainList" placeholder="e.g. andarsoftware.com">
-            <datalist id="domainTeamsDomainList"></datalist>
-            <small class="form-help">Pick a customer's domain or type any domain. A user matches if their UPN or mail address is on it.</small>
-          </div>
-
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Single user <span style="font-weight:400;color:#6B7280">(optional — UPN or mail; leave blank for everyone in the domain)</span></label>
-            <input type="text" class="form-input form-input-compact" id="domainTeamsUser" placeholder="e.g. jane.doe@andarsoftware.com">
-          </div>
-
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">CSV Output Folder <span style="font-weight:400;color:#6B7280">(optional — leave blank for the default Logs folder)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="domainTeamsOutput" placeholder="Leave blank to use the default Logs folder">
-              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Browse</button>
-            </div>
-          </div>
-
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Tenant ID <span style="font-weight:400;color:#6B7280">(optional — leave blank for the source tenant, ourvolaris.onmicrosoft.com)</span></label>
-            <input type="text" class="form-input form-input-compact" id="domainTeamsTenantId" placeholder="blank = ourvolaris.onmicrosoft.com">
-          </div>
-
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-checkbox">
-              <input type="checkbox" id="domainTeamsStdChannels">
-              <span style="font-size:12px;">Also list standard channels per user (normally redundant)</span>
-            </label>
-          </div>
-
-          <div class="form-actions" style="gap:8px; margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
-            <button type="button" class="btn btn-success btn-xs" id="domainTeamsRunBtn">▶ List Memberships</button>
-            <button type="button" class="btn btn-secondary btn-xs hidden" id="domainTeamsOpenCsvBtn">Open CSV</button>
-          </div>
-
-          <div id="domainTeamsLog" style="margin-top:12px;">
-            <pre id="domainTeamsLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; max-height:420px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- Source → Target - Create Target Mail Contacts -->
-      <div id="targetMailContactsView" class="view-container hidden">
-        <h2 class="view-title">Create Target Mail Contacts</h2>
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Recreate the Domain's Mail Contacts in the New Tenant <span class="st-tag st-target">target</span></h3>
-          <p class="form-help">Reads the mail contacts Discovery captured from the source (04_MailContacts.csv, or the Assessment workbook's "Mail Contacts" sheet) and creates each one in the destination tenant with the same name and external address. Skips any contact whose address already exists there — including contacts that pointed at one of the domain's own users, which the migrated mailbox now replaces. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
-          <div class="form-group-tight">
-            <label class="form-label">Discovery / Assessment <span style="font-weight:400;color:#6B7280">(the domain's Discovery folder, Run Assessment output folder, or its -Assessment.xlsx)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="tmcSource" placeholder="Folder or workbook...">
-              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
-              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
-            </div>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Customer <span style="font-weight:400;color:#6B7280">(the destination tenant, from Settings › Customers)</span></label>
-            <select class="form-input form-input-compact" id="tmcCustomer"><option value="">Select customer...</option></select>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-checkbox"><input type="checkbox" id="tmcWhatIf" checked><span style="font-size:12px;">WhatIf — preview only, no changes made</span></label>
-          </div>
-          <div class="form-actions" style="margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
-            <button type="button" class="btn btn-primary btn-xs" id="tmcRunBtn">▶ Run</button>
-          </div>
-          <pre class="st-log" id="tmcLog"></pre>
-        </div>
-      </div>
-
-      <!-- Source → Target - Restore Mailbox Permissions -->
-      <div id="targetMailboxPermissionsView" class="view-container hidden">
-        <h2 class="view-title">Restore Mailbox Permissions</h2>
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Re-grant Full Access, Send As &amp; Send on Behalf in the New Tenant <span class="st-tag st-target">target</span></h3>
-          <p class="form-help">Reads the mailbox delegation Run Assessment captured from the source (the Assessment workbook's "Mailbox Permissions" sheet — M365 Discovery doesn't capture permissions) and grants the same Full Access / Send As / Send on Behalf in the destination. Mailbox and delegate are both translated to their new addresses (mapping file first, then &lt;name&gt;@&lt;tenant&gt;.onmicrosoft.com). Grants already in place are left alone; grants whose mailbox or delegate isn't in the new tenant (e.g. someone from another business unit) are skipped and listed in the results CSV. Run it once FLY has migrated the mailboxes (user and shared) into the destination. Safe to re-run. Sign in with the DESTINATION tenant admin account when prompted.</p>
-          <div class="form-group-tight">
-            <label class="form-label">Run Assessment output <span style="font-weight:400;color:#6B7280">(its folder or -Assessment.xlsx)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="tmpSource" placeholder="Folder or workbook...">
-              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
-              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
-            </div>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Customer <span style="font-weight:400;color:#6B7280">(the destination tenant)</span></label>
-            <select class="form-input form-input-compact" id="tmpCustomer"><option value="">Select customer...</option></select>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Mapping File <span style="font-weight:400;color:#6B7280">(optional — the Fly exchange mapping file)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="tmpMapping" placeholder="e.g. mapping exchange.xlsx">
-              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx,csv">Browse</button>
-            </div>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-checkbox" style="margin-bottom:4px;"><input type="checkbox" id="tmpNoAutoMap"><span style="font-size:12px;">Don't auto-add Full Access mailboxes to the delegate's Outlook</span></label>
-            <label class="form-checkbox"><input type="checkbox" id="tmpWhatIf" checked><span style="font-size:12px;">WhatIf — preview only, no changes made</span></label>
-          </div>
-          <div class="form-actions" style="margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
-            <button type="button" class="btn btn-primary btn-xs" id="tmpRunBtn">▶ Run</button>
-          </div>
-          <pre class="st-log" id="tmpLog"></pre>
-        </div>
-      </div>
-
-      <!-- Source → Target - List Team & Group Guests (source) -->
-      <div id="sourceGroupGuestsView" class="view-container hidden">
-        <h2 class="view-title">List Team &amp; Group Guests</h2>
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Capture the External Guests in the Domain's Teams / M365 Groups <span class="st-tag st-source">source</span></h3>
-          <p class="form-help">Guest accounts don't migrate, so external collaborators lose access when a Team or Group moves. Run this <strong>before cutover</strong>: it lists every guest (owner or member) in the domain's Teams and Microsoft 365 Groups in the SOURCE tenant and writes a CSV in Invite External Users' format (Email, Name, Groups). After migration, give that CSV to <strong>Invite External Users</strong> on the destination to invite them again and put them back in the same groups. With a Discovery folder it checks exactly the groups Discovery found for the domain; without one, every M365 group whose address is on the domain. Read-only — sign in with a SOURCE tenant admin (Global Reader is enough).</p>
-          <div class="form-group-tight">
-            <label class="form-label">Domain</label>
-            <input type="text" class="form-input form-input-compact" id="sggDomain" list="domainTeamsDomainList" placeholder="e.g. andarsoftware.com">
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Discovery / Assessment <span style="font-weight:400;color:#6B7280">(optional — recommended)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="sggSource" placeholder="Folder or workbook...">
-              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Folder</button>
-              <button type="button" class="btn btn-secondary btn-compact" data-extensions="xlsx">Workbook</button>
-            </div>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">CSV Output Folder <span style="font-weight:400;color:#6B7280">(optional — leave blank for the default Logs folder)</span></label>
-            <div class="input-with-button">
-              <input type="text" class="form-input form-input-compact" id="sggOutput" placeholder="Leave blank to use the default Logs folder">
-              <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Browse</button>
-            </div>
-          </div>
-          <div class="form-group-tight" style="margin-top:8px;">
-            <label class="form-label">Tenant ID <span style="font-weight:400;color:#6B7280">(optional — leave blank for the source tenant, ourvolaris.onmicrosoft.com)</span></label>
-            <input type="text" class="form-input form-input-compact" id="sggTenantId" placeholder="blank = ourvolaris.onmicrosoft.com">
-          </div>
-          <div class="form-actions" style="gap:8px; margin-top:10px; border-top:1px solid #E5E7EB; padding-top:10px;">
-            <button type="button" class="btn btn-success btn-xs" id="sggRunBtn">▶ List Guests</button>
-            <button type="button" class="btn btn-secondary btn-xs hidden" id="sggOpenCsvBtn">Open CSV</button>
-          </div>
-          <pre class="st-log" id="sggLog"></pre>
-        </div>
-      </div>
-
       <!-- Misc Scripts - Invite External Users -->
       <div id="miscInviteExternalView" class="view-container hidden">
         <h2 class="view-title">Invite External Users</h2>
@@ -1792,8 +1502,8 @@
           </div>
 
           <div class="form-group" style="margin-top:8px;">
-            <label class="form-label">Tenant ID <span style="font-weight:400;color:#6B7280">(optional — leave blank for the source tenant, ourvolaris.onmicrosoft.com)</span></label>
-            <input type="text" class="form-input form-input-compact" id="restoreTeamMembershipsTenantId" placeholder="blank = ourvolaris.onmicrosoft.com">
+            <label class="form-label">Tenant ID <span style="font-weight:400;color:#6B7280">(optional — only if your admin account can see more than one tenant)</span></label>
+            <input type="text" class="form-input form-input-compact" id="restoreTeamMembershipsTenantId" placeholder="e.g. contoso.onmicrosoft.com or a GUID">
           </div>
 
           <div class="form-group" style="margin-top:8px;">
@@ -2586,64 +2296,13 @@
         </div>
       </div>
 
-      <!-- Fly TechTeam Report View: interactive drill-down HTML for the tech team (HTML only) -->
-      <div id="flyTechView" class="view-container hidden">
-        <h2 class="view-title">🛠️ Fly TechTeam Report</h2>
-
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Migration Issues Drill-down</h3>
-          <p class="form-card-subtitle">Builds an interactive HTML report for the tech team: click an area, then an issue type or a user/site, down to the individual failed items with FLY's error. Opens automatically when ready.</p>
-
-          <div class="form-row">
-            <div class="form-group flex-1">
-              <label class="form-label">Customer Name</label>
-              <select class="form-input form-input-compact" id="flyTechCustomer">
-                <option value="">Select customer...</option>
-              </select>
-              <p class="form-help">Every FLY project named "{Customer} - {Workload}" is included</p>
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group flex-1">
-              <label class="form-label">Downloaded FLY Reports Folder (optional)</label>
-              <div class="input-with-button">
-                <input type="text" class="form-input form-input-compact" id="flyTechReportsFolder" placeholder="e.g. E:\Avepoint\Reports\Extracts">
-                <button type="button" data-folder="true">Browse</button>
-              </div>
-              <p class="form-help">For item-level detail (each failed file, mail item, permission and sharing link), point at the migration reports downloaded from the FLY portal. Areas without a downloaded report - or all areas if left blank - show each user/site's live migration status from FLY.</p>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-actions">
-          <button type="button" class="btn btn-primary" id="generateFlyTechBtn">
-            <span class="btn-icon">🛠️</span>
-            Generate TechTeam Report
-          </button>
-          <button type="button" class="btn btn-secondary hidden" id="openFlyTechBtn">
-            <span class="btn-icon">🌐</span>
-            Open Report
-          </button>
-          <button type="button" class="btn btn-secondary hidden" id="openFlyTechFolderBtn">
-            <span class="btn-icon">📂</span>
-            Open Output Folder
-          </button>
-        </div>
-
-        <div class="log-section hidden" id="flyTechLog">
-          <h3 class="form-card-title">Generation Log</h3>
-          <div class="log-output" id="flyTechLogOutput"></div>
-        </div>
-      </div>
-
       <!-- FLY Executive Brief View -->
       <div id="flyBriefView" class="view-container hidden">
         <h2 class="view-title">📊 FLY Executive Brief</h2>
 
         <div class="form-card form-card-compact">
           <h3 class="form-card-title">Generate Migration Executive Brief</h3>
-          <p class="form-card-subtitle">Pulls migration data directly from FLY and creates a one-page CIO/CISO brief for all workloads</p>
+          <p class="form-card-subtitle">Automatically downloads FLY reports and creates a one-page CIO/CISO brief for all workloads</p>
 
           <div class="form-row">
             <div class="form-group flex-1">
@@ -2656,7 +2315,6 @@
                 </div>
               </div>
               <p class="form-help">Select from your configured customers - will find all matching FLY projects</p>
-              <p class="form-help hidden" id="flyBriefReportsNote" style="color:#0f6b78"></p>
             </div>
           </div>
 
@@ -2667,7 +2325,7 @@
                 <input type="text" class="form-input form-input-compact" id="flyBriefOutputPath" placeholder="Leave blank to use default location">
                 <button type="button" data-folder="true">Browse</button>
               </div>
-              <p class="form-help">Default: Migrations\Logs\FlyBriefs\{Customer}\{Project}\{yyyyMMdd-HHmm}</p>
+              <p class="form-help">Default: C:\Temp\Scripts\Avepoint\FLY\Reports\{Customer}\{Date}</p>
             </div>
           </div>
         </div>
@@ -2689,6 +2347,34 @@
               </label>
             </div>
           </div>
+
+          <div class="form-group" id="flyBriefEmailSection">
+            <label class="form-checkbox">
+              <input type="checkbox" id="flyBriefSendEmail">
+              <span>Email PDF report</span>
+            </label>
+
+            <div id="flyBriefEmailOptions" class="hidden" style="margin-left: 24px; margin-top: 10px;">
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="form-label">To (email addresses, comma separated)</label>
+                  <input type="text" class="form-input form-input-compact" id="flyBriefEmailTo" placeholder="recipient@example.com, another@example.com">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="form-label">Subject</label>
+                  <input type="text" class="form-input form-input-compact" id="flyBriefEmailSubject" placeholder="Migration Executive Brief - [Client Name]">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="form-label">Email Body (optional)</label>
+                  <textarea class="form-input form-input-compact" id="flyBriefEmailBody" rows="3" placeholder="Please find attached the executive brief for the migration..."></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="form-actions">
@@ -2698,7 +2384,7 @@
           </button>
           <button type="button" class="btn btn-secondary hidden" id="downloadFlyBriefBtn">
             <span class="btn-icon">⬇️</span>
-            Open PDF
+            Download PDF
           </button>
           <button type="button" class="btn btn-secondary hidden" id="openFlyBriefBtn">
             <span class="btn-icon">📂</span>
@@ -2894,7 +2580,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.276"></script>
+  <script src="renderer.js?v=2.9.242"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">

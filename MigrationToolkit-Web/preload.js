@@ -46,33 +46,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Show native open dialog for file/folder selection
   showOpenDialog: (options) => ipcRenderer.invoke('show-open-dialog', options),
-  showSaveDialog: (options) => ipcRenderer.invoke('show-save-dialog', options),
-
-  // AOS tenant details (%LOCALAPPDATA%\FlyMigration\shared-config.json) - used by AOS Setup
-  getSharedConfig: () => ipcRenderer.invoke('get-shared-config'),
-  saveSharedConfig: (values) => ipcRenderer.invoke('save-shared-config', values),
 
   // Read VBU CSV file for domain dropdown
   readVbuCsv: (filePath) => ipcRenderer.invoke('read-vbu-csv', filePath),
 
-  // FLY Executive Brief: export FLY reports for a customer and build the briefs (streams on ps-output)
+  // Generate FLY Executive Brief (from local export folder)
   generateFlyBrief: (options) => ipcRenderer.invoke('generate-fly-brief', options),
 
-  // Open a file or folder with its default handler
+  // Generate FLY Executive Brief (from FLY API)
+  generateFlyBriefFromApi: (options) => ipcRenderer.invoke('generate-fly-brief-from-api', options),
+
+  // Open file or folder path
   openPath: (filePath) => ipcRenderer.invoke('open-path', filePath),
 
-  // Jobs tracker: start a stage in the background, read/refresh/dismiss tracked jobs
-  startStage: (opts) => ipcRenderer.invoke('start-stage', opts),
-  getJobs: () => ipcRenderer.invoke('get-jobs'),
-  getJobMappings: (opts) => ipcRenderer.invoke('get-job-mappings', opts),
-  refreshJobs: () => ipcRenderer.invoke('refresh-jobs'),
-  selectJobsCustomer: (prefix) => ipcRenderer.invoke('select-jobs-customer', prefix),
-  dismissJob: (id) => ipcRenderer.invoke('dismiss-job', id),
-  clearFinishedJobs: () => ipcRenderer.invoke('clear-finished-jobs'),
-  onJobsUpdated: (callback) => ipcRenderer.on('jobs-updated', (event, state) => callback(state)),
-  onJobsFocus: (callback) => ipcRenderer.on('jobs-focus', () => callback()),
-  onStageOutput: (callback) => ipcRenderer.on('stage-output', (event, text) => callback(text)),
-
-  // { started, current } toolkit version of the running main process vs version.json on disk
-  appBuild: () => ipcRenderer.invoke('app-build')
+  // Get discovery domains (reuse existing shared config)
+  getDiscoveryDomains: async () => {
+    const sharedConfig = await ipcRenderer.invoke('get-shared-config');
+    return sharedConfig.domains || [];
+  }
 });

@@ -82,50 +82,6 @@ document.addEventListener('click', (e) => {
 // so a single global button/handler covers every screen without needing a
 // Stop button wired into each individual view.
 // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// Stale-process guard. Reloading the window picks up new screen code, but the app's main process
-// keeps running the main.js it started with until the app is fully closed. Old main.js + new screens
-// silently does the wrong thing (e.g. builds the executive brief when the TechTeam report was asked
-// for), so compare the version the main process started with against version.json on disk.
-// ---------------------------------------------------------------------------
-async function ensureCurrentBuild() {
-  let stale = false, detail = '';
-  try {
-    const b = await window.electronAPI.appBuild();
-    stale = !!(b && b.started && b.current && b.started !== b.current);
-    detail = stale ? ` (running ${b.started}, installed ${b.current})` : '';
-  } catch { stale = true; }   // main process predates this check
-  let bar = document.getElementById('staleBuildBanner');
-  if (stale && !bar) {
-    bar = document.createElement('div');
-    bar.id = 'staleBuildBanner';
-    bar.style.cssText = 'position:sticky;top:0;z-index:3000;background:#b3261e;color:#fff;padding:10px 16px;font-weight:600;text-align:center';
-    bar.textContent = `The Migration Toolkit has been updated${detail}. Close the app completely and reopen it before running anything - until then some screens run old code.`;
-    document.body.prepend(bar);
-  }
-  return !stale;
-}
-document.addEventListener('DOMContentLoaded', () => { ensureCurrentBuild(); });
-
-// Each customer's folder of FLY reports downloaded from the portal. Set on the TechTeam screen and reused
-// by the Executive Brief so both reports use the same full-detail downloads.
-const flyReportsFolderKey = (prefix) => 'flyReportsFolder:' + String(prefix || '').trim().toLowerCase();
-const getFlyReportsFolder = (prefix) => (prefix ? localStorage.getItem(flyReportsFolderKey(prefix)) || '' : '');
-function setFlyReportsFolder(prefix, folder) { if (!prefix) return; if (folder) localStorage.setItem(flyReportsFolderKey(prefix), folder); else localStorage.removeItem(flyReportsFolderKey(prefix)); }
-
-// "Action needed" box: missing / stale (> 7 days) FLY reports the script asked FLY to re-run, and what to download
-function showFlyReportActions(afterEl, actions, id) {
-  const old = document.getElementById(id); if (old) old.remove();
-  if (!actions || !actions.length || !afterEl) return;
-  const box = document.createElement('div');
-  box.id = id;
-  box.style.cssText = 'margin:12px 0;padding:12px 14px;border-radius:6px;background:#fbf0d9;border:1px solid #efd39c;color:#5c3d00;font-size:13px;line-height:1.5';
-  box.innerHTML = '<b>Action needed - FLY reports to download (' + actions.length + ')</b><ul style="margin:6px 0 0 18px;padding:0">' +
-    actions.map(a => '<li>' + String(a).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) + '</li>').join('') + '</ul>' +
-    '<div style="margin-top:6px;opacity:.8">Reports older than 7 days are re-run in FLY automatically. Download the fresh ones from the FLY portal Download Center, unzip them into the folder above, and generate again.</div>';
-  afterEl.parentNode.insertBefore(box, afterEl.nextSibling);
-}
-
 async function runStreamingScript(scriptName, args) {
   const stopBtn = document.getElementById('globalStopBtn');
   if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = '■ Stop Script'; stopBtn.style.display = 'inline-flex'; }
@@ -394,71 +350,115 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   })();
 
-  // FLY Brief customer combobox - initialize once. Customers come from Settings (config.Customers);
-  // FLY projects are named "{Prefix} - {Workload}", so the Prefix is what the brief script matches on.
+  // FLY Brief customer combobox - initialize once
   (function initFlyBriefCustomerCombobox() {
     const input  = document.getElementById('flyBriefCustomer');
     const btn    = document.getElementById('flyBriefCustomerBtn');
     const panel  = document.getElementById('flyBriefCustomerPanel');
     const list   = document.getElementById('flyBriefCustomerList');
-    if (!input || !btn || !panel || !list) return;
 
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    let customers = [];   // [{ Prefix, AccountName, Domain }]
+    console.log('FLY Brief dropdown init:', {
+      input: !!input,
+      btn: !!btn,
+      panel: !!panel,
+      list: !!list
+    });
 
-    function selectCustomer(prefix) {
-      input.value = prefix;
+    if (!input || !btn || !panel || !list) {
+      console.error('FLY Brief dropdown elements not found on page load!');
+      return;
+    }
+
+    console.log('FLY Brief dropdown initialized successfully');
+
+    let customerNames = [];
+
+    function selectCustomer(customerName) {
+      input.value = customerName;
       closePanel();
-      input.dispatchEvent(new Event('change'));   // lets the reports-folder note update
     }
 
     function renderItems(filter) {
       const q = (filter || '').toLowerCase();
-      const filtered = customers.filter(c => !q || c.Prefix.toLowerCase().includes(q));
+      const filtered = customerNames.filter(name => !q || name.toLowerCase().includes(q));
+
       if (filtered.length === 0) {
         list.innerHTML = '<div class="domain-dropdown-empty">No matches</div>';
-        return;
+      } else {
+        list.innerHTML = filtered.map(name =>
+          `<div class="domain-dropdown-item" data-customer="${name}">
+            <span class="di-domain">${name}</span>
+          </div>`
+        ).join('');
+        list.querySelectorAll('.domain-dropdown-item').forEach(el => {
+          el.addEventListener('mousedown', e => {
+            e.preventDefault();
+            selectCustomer(el.dataset.customer);
+          });
+        });
       }
-      list.innerHTML = filtered.map(c =>
-        `<div class="domain-dropdown-item" data-customer="${esc(c.Prefix)}">
-          <span class="di-domain">${esc(c.Prefix)}</span>
-        </div>`
-      ).join('');
-      list.querySelectorAll('.domain-dropdown-item').forEach(el => {
-        el.addEventListener('mousedown', e => { e.preventDefault(); selectCustomer(el.dataset.customer); });
-      });
     }
 
     function openPanel() {
-      if (customers.length === 0) { closePanel(); return; }
+      if (customerNames.length === 0) { closePanel(); return; }
       renderItems(input.value);
       panel.classList.remove('hidden');
     }
-    function closePanel() { panel.classList.add('hidden'); }
 
-    btn.addEventListener('click', () => {
-      input.focus();
-      if (panel.classList.contains('hidden')) openPanel(); else closePanel();
-    });
-    input.addEventListener('input', openPanel);
-    input.addEventListener('focus', openPanel);
-    input.addEventListener('blur', () => setTimeout(closePanel, 150));
-    input.addEventListener('change', () => {
-      const c = customers.find(x => x.Prefix.toLowerCase() === input.value.trim().toLowerCase());
-      if (c) selectCustomer(c.Prefix);
+    function closePanel() {
+      panel.classList.add('hidden');
+    }
+
+    btn.addEventListener('click', (e) => {
+      console.warn('=== FLY BRIEF BUTTON CLICKED ===');
+      console.log('Customers loaded:', customerNames.length);
+      console.log('Panel current state:', panel.classList.contains('hidden') ? 'HIDDEN' : 'VISIBLE');
+
+      if (customerNames.length === 0) {
+        console.log('→ No customers loaded yet, just focusing input');
+        input.focus();
+        return;
+      }
+      if (panel.classList.contains('hidden')) {
+        console.log('→ Opening panel');
+        input.focus();
+        openPanel();
+      } else {
+        console.log('→ Closing panel');
+        closePanel();
+      }
     });
 
-    // Called from switchView when the Reports → FLY Executive Brief view opens
-    window._loadFlyBriefCustomerNames = async function () {
+    input.addEventListener('input', () => { openPanel(); });
+    input.addEventListener('focus', () => { openPanel(); });
+    input.addEventListener('blur', () => {
+      setTimeout(() => closePanel(), 150);
+    });
+
+    document.addEventListener('click', e => {
+      if (!input.contains(e.target) && !btn.contains(e.target) && !panel.contains(e.target)) {
+        closePanel();
+      }
+    });
+
+    // Export function to populate customer names when view loads
+    window._loadFlyBriefCustomerNames = async function() {
       try {
         const cfgResult = await window.electronAPI.getConfig();
-        const seen = new Set();
-        customers = (cfgResult?.config?.Customers || [])
-          .filter(c => c.Prefix && !seen.has(c.Prefix) && seen.add(c.Prefix))
-          .sort((a, b) => a.Prefix.localeCompare(b.Prefix));
+        const customers = cfgResult?.config?.Customers;
+        if (customers && customers.length > 0) {
+          customerNames = [...new Set(customers
+            .filter(c => c.Prefix)
+            .map(c => c.Prefix)
+          )].sort();
+          console.log(`Loaded ${customerNames.length} customers for FLY Brief`);
+        } else {
+          customerNames = [];
+          console.log('No customers found in config');
+        }
       } catch (err) {
         console.error('Failed to load FLY Brief customers:', err);
-        customers = [];
+        customerNames = [];
       }
     };
   })();
@@ -1174,12 +1174,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       dashboardTimer = null;
     }
   }
-  // switchView() is top-level and can't see this scope - expose it for the navigate-away check
-  window.stopDashboardAutoRefresh = stopDashboardAutoRefresh;
 
-  // The Home page now shows the Jobs panel (Verify / Scan / Sync) instead of the old stats tiles and
-  // workload bars - the dropdown and Refresh button are wired up in the Jobs panel code further down.
-  // refreshDashboard() / startDashboardAutoRefresh() are no longer called.
+  if (dashboardRefreshBtn) {
+    dashboardRefreshBtn.addEventListener('click', refreshDashboard);
+  }
+
+  if (dashboardDomainSelect) {
+    dashboardDomainSelect.addEventListener('change', () => {
+      refreshDashboard();
+      // Restart auto-refresh timer when domain changes
+      startDashboardAutoRefresh();
+    });
+  }
 
   if (openMonitorBtn) {
     openMonitorBtn.addEventListener('click', () => {
@@ -1429,8 +1435,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Initialize the Home page customer dropdown on load (drives the Jobs panel)
-  if (dashboardDomainSelect) {
+  // Initialize dashboard on load
+  if (workloadBars) {
     loadCustomerDomains();
   }
 
@@ -1800,26 +1806,6 @@ async function loadCustomerDropdownInto(selectId, placeholderText) {
   }
 }
 
-// Misc Scripts > List Domain Team Memberships: suggest each customer's domain (Settings > Customers)
-async function loadDomainTeamsDomains() {
-  try {
-    const list = document.getElementById('domainTeamsDomainList');
-    if (!list) return;
-    const cfg = await window.electronAPI.getConfig();
-    const customers = (cfg?.config?.Customers || []).filter(c => c.Domain)
-      .sort((a, b) => (a.Prefix || '').localeCompare(b.Prefix || ''));
-    list.innerHTML = '';
-    customers.forEach(c => {
-      const o = document.createElement('option');
-      o.value = c.Domain;
-      o.label = c.Prefix || '';
-      list.appendChild(o);
-    });
-  } catch (err) {
-    console.error('loadDomainTeamsDomains failed:', err);
-  }
-}
-
 async function loadDLExternalSendersTenants() {
   try {
     const tenantSelect = document.getElementById('dlExternalSendersTenant');
@@ -1902,8 +1888,6 @@ async function loadConnectionsCustomers() {
       const customers = [...config.config.Customers].sort((a, b) => (a.Prefix || '').localeCompare(b.Prefix || ''));
       console.log('Loading customers into dropdown:', customers.length);
 
-      // Keep the current pick across re-opens; otherwise default to the customer chosen on Home
-      const keep = psCustomerPrefix.value || document.getElementById('dashboardDomainSelect')?.value || '';
       psCustomerPrefix.innerHTML = '<option value="">Select customer...</option>';
 
       customers.forEach(customer => {
@@ -1914,7 +1898,6 @@ async function loadConnectionsCustomers() {
           psCustomerPrefix.appendChild(option);
         }
       });
-      if (keep && [...psCustomerPrefix.options].some(o => o.value === keep)) psCustomerPrefix.value = keep;
 
       console.log('Customer dropdown populated with', psCustomerPrefix.options.length, 'options');
     }
@@ -1931,8 +1914,8 @@ function fitConnectionsLog() {
     const top     = logPre.getBoundingClientRect().top;
     const content = document.querySelector('.content');
     const padBot  = content ? (parseInt(getComputedStyle(content).paddingBottom) || 40) : 40;
-    const height  = Math.max(80, window.innerHeight - top - padBot);
-    logPre.style.height = height + 'px';
+    const height  = window.innerHeight - top - padBot;
+    logPre.style.height = Math.max(80, height) + 'px';
   });
 }
 
@@ -2055,17 +2038,11 @@ function switchView(viewName) {
     'avepoint-monitor': 'avepointMonitorView',
     // Reports sub-views
     'reports-fly-brief': 'flyBriefView',
-    'reports-fly-tech': 'flyTechView',
     // Misc Scripts sub-views
     'misc-baseline': 'miscBaselineView',
     'misc-baseline-status': 'miscBaselineStatusView',
     'misc-onedrive': 'miscOneDriveView',
     'misc-teams': 'miscTeamsView',
-    'misc-domain-teams': 'miscDomainTeamsView',
-    // Source → Target pages added in 2.9.265
-    'target-mail-contacts': 'targetMailContactsView',
-    'target-mailbox-permissions': 'targetMailboxPermissionsView',
-    'source-group-guests': 'sourceGroupGuestsView',
     'misc-invite-external': 'miscInviteExternalView',
     'misc-deduplicate': 'miscDeduplicateView',
     'misc-purge-spo':     'miscPurgeSpoView',
@@ -2108,12 +2085,6 @@ function switchView(viewName) {
         loadOneDriveTenants();
       } else if (viewName === 'misc-dl-external-senders') {
         loadDLExternalSendersTenants();
-      } else if (viewName === 'misc-domain-teams' || viewName === 'source-group-guests') {
-        loadDomainTeamsDomains();
-      } else if (viewName === 'target-mail-contacts') {
-        loadCustomerDropdownInto('tmcCustomer', 'Select customer...');
-      } else if (viewName === 'target-mailbox-permissions') {
-        loadCustomerDropdownInto('tmpCustomer', 'Select customer...');
       } else if (viewName === 'misc-restore-proxy') {
         loadRestoreProxyCustomers();
       } else if (viewName === 'post-migration-team-memberships') {
@@ -2126,10 +2097,6 @@ function switchView(viewName) {
         loadCustomerDropdownInto('addDgMembersCustomerPrefix', 'Select customer...');
       } else if (viewName === 'reports-fly-brief') {
         if (window._loadFlyBriefCustomerNames) window._loadFlyBriefCustomerNames();
-      } else if (viewName === 'reports-fly-tech') {
-        const sel = document.getElementById('flyTechCustomer');
-        const keep = sel ? sel.value : '';
-        loadCustomerDropdownInto('flyTechCustomer', 'Select customer...').then(() => { if (keep && sel) sel.value = keep; });
       } else if (viewName === 'avepoint-monitor') {
         loadMonitorProjects();
       } else if (viewName === 'avepoint-aos') {
@@ -2137,14 +2104,19 @@ function switchView(viewName) {
       } else if (viewName === 'avepoint-connections') {
         loadConnectionsCustomers();
         fitConnectionsLog();
+      } else if (viewName === 'dashboard') {
+        // Restart dashboard auto-refresh when returning to dashboard
+        const domain = dashboardDomainSelect?.value;
+        if (domain) {
+          startDashboardAutoRefresh();
+        }
       }
-      // Home (dashboard) needs nothing here - its Jobs panel is kept up to date by main.js
     }
   }
 
   // Stop dashboard auto-refresh when navigating away from dashboard
   if (viewName !== 'dashboard') {
-    window.stopDashboardAutoRefresh?.();
+    stopDashboardAutoRefresh();
   }
 }
 
@@ -2522,7 +2494,7 @@ async function saveSettings() {
       config.ClientSecret = clientSecret;
     }
 
-    console.log('Saving config:', { ...config, ClientSecret: config.ClientSecret ? '********' : undefined });
+    console.log('Saving config:', config);
 
     const result = await window.electronAPI.saveConfig(config);
 
@@ -2861,266 +2833,35 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Verify / Pre-Scan / Full / Incremental start in the BACKGROUND (main.js start-stage): the button
-  // frees up straight away so the next customer can be started, output lines arrive tagged
-  // "[prefix]" on stage-output, and the job appears in the Jobs panel on the Home page.
   async function runMigrationStage(stage, label, btn, originalLabel) {
     const prefix = psCustomerPrefix?.value?.trim();
     if (!prefix) { alert('Please select a customer first.'); return; }
 
-    // Only pass workloads when a non-empty subset is explicitly ticked; otherwise the PS script
-    // runs all workloads and skips any projects that don't exist.
-    const selected = getSelectedWorkloads();
-    const workloads = (selected.length > 0 && selected.length < connWorkloadDefs.length) ? selected : [];
+    btn.disabled = true;
+    btn.textContent = `${label}…`;
+    showConnLog(true);
+    appendConnLog(`=== ${label} — ${prefix} ===\n\n`);
 
-    btn.disabled = true;   // brief guard against a double-click only
-    showConnLog(false);
-    appendConnLog(`\n=== ${label} — ${prefix} — starting in the background (you can start another customer now; progress is on the Home page) ===\n`);
+    window.electronAPI.onPsOutput(appendConnLog);
     try {
-      const r = await window.electronAPI.startStage({ prefix, stage, workloads });
-      if (!r.success) appendConnLog(`[${prefix}] ✗ ${r.error}\n`);
-    } catch (err) {
-      appendConnLog(`[${prefix}] ✗ ${err.message || err}\n`);
-    } finally {
-      setTimeout(() => { btn.disabled = false; btn.textContent = originalLabel; }, 1500);
-    }
-  }
-
-  window.electronAPI.onStageOutput?.((text) => { showConnLog(false); appendConnLog(text); });
-
-  // ---- Running jobs panel ----
-  const jobsPanel     = document.getElementById('jobsPanel');
-  const jobsCheckedAt = document.getElementById('jobsCheckedAt');
-  const jobsTitle     = document.getElementById('jobsTitle');
-  const jobsError     = document.getElementById('jobsError');
-  const jobsRefreshBtn = document.getElementById('dashboardRefreshBtn');   // Home page "Refresh"
-  const jobsCustomerSelect = document.getElementById('dashboardDomainSelect');
-  const jobsClearBtn   = document.getElementById('jobsClearBtn');
-  const WL_LABEL = { TeamChat: 'Teams Chat', Groups: 'M365 Groups' };
-  // Row order on the Home page table: [FLY project suffix, label]
-  const JOB_WORKLOADS = [['Exchange', 'Exchange'], ['SharePoint', 'SharePoint'], ['Teams', 'Teams'],
-                         ['OneDrive', 'OneDrive'], ['Groups', 'M365 Groups'], ['TeamChat', 'Teams Chat']];
-  const STAGE_NAME = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full', IncrementalMigration: 'Incremental' };
-  let lastJobStates = {};
-
-  const fmtTime = (ms) => ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-
-  function renderJobs(state) {
-    if (!jobsPanel || !state) return;
-    const jobs = state.jobs || [];
-    const sel  = state.selected || '';
-    const cust = state.customer;   // live counts for the selected customer, all six workloads
-
-    jobsTitle.textContent = sel ? `Jobs — ${sel}` : 'Select a customer above';
-    if (state.polling || cust?.loading) jobsCheckedAt.textContent = 'Checking FLY…';
-    else if (cust?.checkedAt) jobsCheckedAt.textContent = `Checked ${fmtTime(cust.checkedAt)}` + (state.nextCheck ? ` · next ${fmtTime(state.nextCheck)}` : '');
-    else if (state.lastCheck) jobsCheckedAt.textContent = `Checked ${fmtTime(state.lastCheck)}` + (state.nextCheck ? ` · next ${fmtTime(state.nextCheck)}` : '');
-    else jobsCheckedAt.textContent = sel ? '' : 'Nothing selected';
-    jobsRefreshBtn.disabled = !!(state.polling || cust?.loading);
-
-    const err = cust?.error || state.error;
-    jobsError.style.display = err ? '' : 'none';
-    jobsError.textContent = err ? `Last check failed: ${err}` : '';
-
-    // ---- Table: one row per workload, Verify / Scan / Sync x running / done / failed ----
-    const tbody = document.getElementById('jobsTableBody');
-    const tfoot = document.getElementById('jobsTableFoot');
-    const BOXES = ['Verify', 'Scan', 'Sync'];
-    // Numbers above zero are clickable: they open the list of the mappings behind them
-    const KIND = { run: 'InProgress', done: 'Complete', fail: 'Failed' };
-    const cell = (v, kind, first, wl, box) => {
-      if (v === null || v === undefined) return `<td${first ? ' class="g"' : ''}>–</td>`;
-      const cls = [first ? 'g' : '', v > 0 ? ({ run: 'n-run', done: 'n-done', fail: 'n-fail' }[kind]) : '', v > 0 ? 'click' : ''].filter(Boolean).join(' ');
-      const data = v > 0 ? ` data-wl="${esc(wl)}" data-box="${box}" data-kind="${KIND[kind]}" title="Show these ${v} mapping(s)"` : '';
-      return `<td${cls ? ` class="${cls}"` : ''}${data}>${v > 0 ? v : '0'}</td>`;
-    };
-    const cells = (c, wl) => BOXES.map(b => {
-      const s = c ? c[b] : null;
-      return cell(s ? s.InProgress : null, 'run', true, wl, b) + cell(s ? s.Complete : null, 'done', false, wl, b) + cell(s ? s.Failed : null, 'fail', false, wl, b);
-    }).join('');
-
-    if (!sel) {
-      tbody.innerHTML = `<tr class="noproj"><td class="wl" colspan="10">Pick a customer above to see its jobs</td></tr>`;
-      tfoot.innerHTML = '';
-    } else {
-      const wls = cust?.Workloads || null;
-      tbody.innerHTML = JOB_WORKLOADS.map(([key, label]) => {
-        const w = wls ? wls[key] : null;
-        if (w && !w.Found) {
-          return `<tr class="noproj" title="No '${esc(sel)} - ${esc(key)}' project in FLY"><td class="wl">${esc(label)}</td><td class="g" colspan="9">no project</td></tr>`;
-        }
-        const tip = w?.Error ? ` title="${esc(w.Error)}"` : '';
-        return `<tr${tip}><td class="wl">${esc(label)}</td>${cells(w, key)}</tr>`;
-      }).join('');
-      tfoot.innerHTML = cust && cust.Verify ? `<tr><td class="wl">Total</td>${cells(cust, '*')}</tr>` : '';
-    }
-
-    // Flash the table when one of the selected customer's jobs has just finished
-    if (jobs.some(j => j.prefix === sel && j.state === 'finished' && lastJobStates[j.id] === 'running')) {
-      const t = document.getElementById('jobsTable');
-      t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 4000);
-    }
-
-    // ---- Jobs started from the toolkit (all customers, selected first) ----
-    document.getElementById('jobsList').innerHTML = [...jobs]
-      .sort((a, b) => ((b.prefix === sel) - (a.prefix === sel)) || ((b.requestedAt || 0) - (a.requestedAt || 0)))
-      .map(j => {
-        const c = j.counts;
-        let st, cls;
-        if (j.state === 'starting')          { st = 'starting…'; cls = 'starting'; }
-        else if (j.state === 'running')      { st = 'running'; cls = 'running'; }
-        else if (j.state === 'start-failed') { st = 'not started'; cls = 'bad'; }
-        else                                 { st = `done ${fmtTime(j.finishedAt)}` + ((c && c.Failed) ? ` · ${c.Failed} failed` : ''); cls = (c && c.Failed) ? 'bad' : 'ok'; }
-        const wl = (j.workloads || []).map(w => WL_LABEL[w] || w).join(', ');
-        const tip = `${j.prefix} · ${STAGE_NAME[j.stage] || j.stage} · ${wl}` +
-                    (j.startedAt ? ` · started ${fmtTime(j.startedAt)}` : '') +
-                    (c ? `\nIn progress ${c.InProgress}, Complete ${c.Complete}, Failed ${c.Failed}` + (c.Stopped ? `, Stopped ${c.Stopped}` : '') : '') +
-                    (j.message ? `\n${j.message}` : '');
-        return `<div class="jobs-row${j.prefix === sel ? ' sel' : ''}" title="${esc(tip)}">
-            <span class="who">${esc(j.prefix)}</span>
-            <span class="stage">${esc(STAGE_NAME[j.stage] || j.stage)}</span>
-            <span class="what">${esc(wl)}</span>
-            <span class="state ${cls}">${esc(st)}</span>
-            ${j.state !== 'starting' ? `<button class="x" data-dismiss="${esc(j.id)}" title="Remove from list">✕</button>` : ''}
-          </div>`;
-      }).join('');
-    lastJobStates = Object.fromEntries(jobs.map(j => [j.id, j.state]));
-  }
-
-  // ---- Click a number: list the mappings behind it, with a link to the project in FLY ----
-  const jobsDetailOverlay = document.getElementById('jobsDetailOverlay');
-  const jobsDetailBody    = document.getElementById('jobsDetailBody');
-  const BOX_LABEL  = { Verify: 'Verify', Scan: 'Scan', Sync: 'Sync' };
-  const KIND_LABEL = { InProgress: 'Running', Complete: 'Done', Failed: 'Failed' };
-  let jobsDetailItems = [];
-  let jobsDetailSeq = 0;
-
-  async function flyPortalOrigin() {
-    try {
-      const cfg = await window.electronAPI.getConfig();
-      const u = (cfg.success && cfg.config?.PortalUrl) ? cfg.config.PortalUrl : 'https://fly.avepointonlineservices.com/';
-      return u.replace(/#.*$/, '').replace(/\/$/, '');
-    } catch { return 'https://fly.avepointonlineservices.com'; }
-  }
-
-  async function showJobMappings(prefix, wl, box, kind) {
-    const seq = ++jobsDetailSeq;
-    const workloads = wl === '*' ? JOB_WORKLOADS.map(w => w[0]) : [wl];
-    const wlLabel = wl === '*' ? 'All workloads' : (WL_LABEL[wl] || wl);
-    document.getElementById('jobsDetailTitle').textContent = `${prefix} · ${wlLabel} · ${BOX_LABEL[box]} · ${KIND_LABEL[kind]}`;
-    document.getElementById('jobsDetailCount').textContent = 'Loading from FLY…';
-    document.getElementById('jobsDetailOpen').innerHTML = '';
-    jobsDetailBody.innerHTML = '<div class="jobs-detail-note">Fetching the mappings (about 20 seconds)…</div>';
-    jobsDetailItems = [];
-    jobsDetailOverlay.classList.remove('hidden');
-
-    const r = await window.electronAPI.getJobMappings({ prefix, workloads, box, kind });
-    if (seq !== jobsDetailSeq) return;   // closed or another number clicked meanwhile
-    if (!r.success) {
-      document.getElementById('jobsDetailCount').textContent = '';
-      jobsDetailBody.innerHTML = `<div class="jobs-detail-note">Couldn't load the mappings: ${esc(r.error)}</div>`;
-      return;
-    }
-    jobsDetailItems = r.Items || [];
-    document.getElementById('jobsDetailCount').textContent = `${jobsDetailItems.length} mapping(s)`;
-
-    // One "Open in FLY" link per project involved (FLY's portal can't be pre-filtered from a link)
-    const origin = await flyPortalOrigin();
-    const projects = Object.entries(r.Projects || {}).filter(([w]) => jobsDetailItems.some(i => i.Workload === w));
-    document.getElementById('jobsDetailOpen').innerHTML = projects.map(([w, id]) =>
-      `<button type="button" class="btn btn-primary btn-xs" data-open="${esc(`${origin}/#/project/${id}/mappings`)}">↗ Open ${esc(WL_LABEL[w] || w)} in FLY</button>`).join(' ');
-
-    if (!jobsDetailItems.length) {
-      jobsDetailBody.innerHTML = '<div class="jobs-detail-note">Nothing matches any more — FLY has moved on since the last check. Click Refresh.</div>';
-      return;
-    }
-    const showWl = workloads.length > 1;
-    jobsDetailBody.innerHTML = `<table>
-        <thead><tr>${showWl ? '<th>Workload</th>' : ''}<th>Source</th><th>Destination</th><th>Status</th><th>Last update</th><th>Error items</th></tr></thead>
-        <tbody>${jobsDetailItems.map(i => `<tr>
-          ${showWl ? `<td class="dim">${esc(WL_LABEL[i.Workload] || i.Workload)}</td>` : ''}
-          <td>${esc(i.Source)}</td><td>${esc(i.Destination)}</td>
-          <td class="st-${esc(String(i.Status).split(' ')[0])}">${esc(i.Status)}</td>
-          <td class="dim">${i.LastUpdate ? esc(new Date(i.LastUpdate).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</td>
-          <td class="dim">${i.ErrorItems || ''}</td></tr>`).join('')}</tbody></table>`;
-  }
-
-  const closeJobsDetail = () => { jobsDetailSeq++; jobsDetailOverlay.classList.add('hidden'); };
-  document.getElementById('jobsDetailClose')?.addEventListener('click', closeJobsDetail);
-  jobsDetailOverlay?.addEventListener('click', async (e) => {
-    if (e.target === jobsDetailOverlay) return closeJobsDetail();
-    const url = e.target?.dataset?.open;
-    if (url) await window.electronAPI.openExternal(url);
-  });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !jobsDetailOverlay.classList.contains('hidden')) closeJobsDetail(); });
-  document.getElementById('jobsDetailCopy')?.addEventListener('click', async (e) => {
-    const text = jobsDetailItems.map(i => i.Source).join('\n');
-    try { await navigator.clipboard.writeText(text); e.target.textContent = 'copied'; }
-    catch { e.target.textContent = 'copy failed'; }
-    setTimeout(() => { e.target.textContent = 'copy list'; }, 1500);
-  });
-
-  // ---- Home page stage buttons: start a stage for the selected customer, all workloads ----
-  const jobsStageMsg = document.getElementById('jobsStageMsg');
-  const STAGE_FULL = { Verify: 'Verify', PreScan: 'Pre-Scan', FullMigration: 'Full migration', IncrementalMigration: 'Incremental migration' };
-  for (const btn of document.querySelectorAll('.jobs-stage-btn')) {
-    btn.addEventListener('click', async () => {
-      const prefix = jobsCustomerSelect?.value?.trim();
-      if (!prefix) { alert('Please select a customer first.'); return; }
-      const stage = btn.dataset.stage;
-      if ((stage === 'FullMigration' || stage === 'IncrementalMigration') &&
-          !confirm(`Start a ${STAGE_FULL[stage]} for "${prefix}" on all workloads?`)) return;
-      btn.disabled = true;
-      jobsStageMsg.textContent = `Starting ${STAGE_FULL[stage]} for ${prefix}…`;
-      try {
-        const r = await window.electronAPI.startStage({ prefix, stage, workloads: [] });
-        jobsStageMsg.textContent = r.success
-          ? `${STAGE_FULL[stage]} for ${prefix} is being started — it appears below; output is on the Migrate screen`
-          : `✗ ${r.error}`;
-      } catch (err) {
-        jobsStageMsg.textContent = `✗ ${err.message || err}`;
-      } finally {
-        setTimeout(() => { btn.disabled = false; }, 1500);
-        setTimeout(() => { if (jobsStageMsg.textContent.includes(prefix)) jobsStageMsg.textContent = ''; }, 20000);
+      const args = ['-CustomerPrefix', prefix, '-Stage', stage];
+      // Only pass -Workloads when a non-empty subset is explicitly ticked;
+      // if nothing (or everything) is ticked, let the PS script run all workloads
+      // and skip any projects that don't exist automatically.
+      const selected = getSelectedWorkloads();
+      if (selected.length > 0 && selected.length < connWorkloadDefs.length) {
+        args.push('-Workloads', selected.join(','));
       }
-    });
-  }
-
-  if (jobsPanel) {
-    jobsPanel.addEventListener('click', async (e) => {
-      const id = e.target?.dataset?.dismiss;
-      if (id) renderJobs(await window.electronAPI.dismissJob(id));
-      const td = e.target?.closest?.('td.click');
-      if (td && jobsCustomerSelect?.value) showJobMappings(jobsCustomerSelect.value.trim(), td.dataset.wl, td.dataset.box, td.dataset.kind);
-    });
-    jobsRefreshBtn?.addEventListener('click', async () => {
-      jobsRefreshBtn.disabled = true;
-      jobsCheckedAt.textContent = 'Checking FLY…';
-      renderJobs(await window.electronAPI.refreshJobs());
-    });
-    jobsClearBtn?.addEventListener('click', async () => renderJobs(await window.electronAPI.clearFinishedJobs()));
-    window.electronAPI.onJobsUpdated?.(renderJobs);
-    window.electronAPI.onJobsFocus?.(() => switchView('dashboard'));
-    // Boxes follow the Home page customer dropdown. Picking a customer on Migrate selects the same
-    // one on Home (and vice versa), so Home always shows the customer you're working on.
-    const selectJobsCustomer = (prefix) =>
-      window.electronAPI.selectJobsCustomer?.(prefix || '').then(renderJobs).catch(() => {});
-    const hasOption = (sel, v) => !!sel && [...sel.options].some(o => o.value === v);
-    jobsCustomerSelect?.addEventListener('change', () => {
-      const v = jobsCustomerSelect.value.trim();
-      if (v && hasOption(psCustomerPrefix, v) && psCustomerPrefix.value !== v) psCustomerPrefix.value = v;
-      selectJobsCustomer(v);
-    });
-    psCustomerPrefix?.addEventListener('change', () => {
-      const v = psCustomerPrefix.value.trim();
-      if (!v || !hasOption(jobsCustomerSelect, v) || jobsCustomerSelect.value === v) return;
-      jobsCustomerSelect.value = v;
-      selectJobsCustomer(v);
-    });
-    selectJobsCustomer(jobsCustomerSelect?.value?.trim() || '');
-    // Keep "Checked hh:mm · next hh:mm" honest without waiting for the next poll
-    setInterval(() => window.electronAPI.getJobs?.().then(renderJobs).catch(() => {}), 60 * 1000);
+      const result = await runStreamingScript('Start-FlyMigrationStage.ps1', args);
+      appendConnLog(result.success ? `\n✓ Done\n` : `\n✗ Failed (exit ${result.code})\n`);
+      appendConnLog('\n=== Finished ===\n');
+    } catch (err) {
+      appendConnLog(`\nError: ${err.message || err}\n`);
+    } finally {
+      window.electronAPI.offPsOutput();
+      btn.disabled = false;
+      btn.textContent = originalLabel;
+    }
   }
 
   if (psVerifyBtn) {
@@ -3224,6 +2965,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (el) el.value = '';
       });
       if (connMappingsLogPre) connMappingsLogPre.textContent = '';
+      if (connMappingsLog)    connMappingsLog.style.display = 'none';
     });
   }
 
@@ -3360,7 +3102,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (aosAddExchangeAdminBtn) {
     aosAddExchangeAdminBtn.addEventListener('click', async () => {
       const upn = (document.getElementById('aosExchangeAdminUpn') || {}).value?.trim();
-      if (!upn) { alert('Enter the UPN of the TARGET tenant admin account to assign the Exchange Administrator role to (e.g. itvolaris@mbufara.onmicrosoft.com).'); return; }
+      if (!upn) { alert('Enter the UPN of the account to assign the Exchange Administrator role to.'); return; }
 
       const logDiv = document.getElementById('aosExchangeAdminLog');
       const logPre = document.getElementById('aosExchangeAdminLogPre');
@@ -3419,14 +3161,14 @@ document.addEventListener('DOMContentLoaded', () => {
     aosSignInBtn.addEventListener('click', async () => {
       const { displayName, searchCode, profileName } = aosGetFields();
       if (!displayName || !searchCode) {
-        showAosStatus('Enter the target tenant Display Name and Search Code first.', 'warning');
+        showAosStatus('Enter Display Name and Search Code first.', 'warning');
         return;
       }
       aosSignInBtn.disabled = true;
       aosSignInBtn.textContent = 'Signing in...';
       if (aosLog)    { aosLog.style.display = 'block'; }
       if (aosLogPre) { aosLogPre.textContent = ''; }
-      showAosStatus('Opening browser - sign in to AvePoint (AOS) with your own AvePoint account, not a customer tenant account...', 'info');
+      showAosStatus('Opening browser for AOS sign-in...', 'info');
       appendAosLog('Starting sign-in...\n\n');
       window.electronAPI.onPsOutput((data) => appendAosLog(data));
       try {
@@ -3455,14 +3197,14 @@ document.addEventListener('DOMContentLoaded', () => {
     aosRunSetupBtn.addEventListener('click', async () => {
       const { displayName, searchCode, profileName } = aosGetFields();
       if (!displayName || !searchCode || !profileName) {
-        showAosStatus('Fill in all three target tenant fields (Step 2) before running setup.', 'warning');
+        showAosStatus('Please fill in all three fields before running setup.', 'warning');
         return;
       }
       aosRunSetupBtn.disabled = true;
       aosRunSetupBtn.textContent = 'Running...';
       if (aosLog)    { aosLog.style.display = 'block'; }
       if (aosLogPre) { aosLogPre.textContent = ''; }
-      showAosStatus('Browser automation running - sign in / approve any consent prompts as the TARGET tenant admin from Step 1.', 'info');
+      showAosStatus('Browser automation running — approve any consent prompts that appear.', 'info');
       appendAosLog('Starting app profile setup...\n\n');
       window.electronAPI.onPsOutput((data) => appendAosLog(data));
       try {
@@ -3779,128 +3521,6 @@ document.addEventListener('DOMContentLoaded', () => {
         window.electronAPI.offPsOutput();
         restoreProxyRunBtn.disabled = false;
         restoreProxyRunBtn.textContent = '▶ Run';
-      }
-    });
-  }
-
-  // ── Source → Target pages (2.9.265): one runner for the four new script pages ──
-  // getArgs() returns the script's argument list, or a string to show as a validation alert.
-  function wireStreamingPage({ btnId, logId, script, getArgs, csvBtnId }) {
-    const btn = document.getElementById(btnId);
-    if (!btn) return;
-    const logPre = document.getElementById(logId);
-    const csvBtn = csvBtnId ? document.getElementById(csvBtnId) : null;
-    const label = btn.textContent;
-    let lastCsv = '';
-    csvBtn?.addEventListener('click', () => { if (lastCsv) window.electronAPI.openFile(lastCsv); });
-
-    btn.addEventListener('click', async () => {
-      const args = getArgs();
-      if (typeof args === 'string') { alert(args); return; }
-      logPre.textContent = '';
-      lastCsv = '';
-      csvBtn?.classList.add('hidden');
-      btn.disabled = true;
-      btn.textContent = 'Running…';
-      window.electronAPI.onPsOutput((text) => {
-        logPre.textContent += text;
-        logPre.scrollTop = logPre.scrollHeight;
-      });
-      try {
-        const result = await runStreamingScript(script, args);
-        logPre.textContent += result.success ? '\n✓ Done\n' : `\n✗ Failed (exit ${result.code})\n`;
-        const m = logPre.textContent.match(/^\S+ CSV : (.+\.csv)\s*$/m);
-        if (csvBtn && result.success && m) { lastCsv = m[1].trim(); csvBtn.classList.remove('hidden'); }
-      } catch (err) {
-        logPre.textContent += `\nError: ${err.message || err}\n`;
-      } finally {
-        window.electronAPI.offPsOutput();
-        btn.disabled = false;
-        btn.textContent = label;
-      }
-    });
-  }
-  const val = (id) => (document.getElementById(id)?.value || '').trim();
-  const ticked = (id) => !!document.getElementById(id)?.checked;
-
-  wireStreamingPage({
-    btnId: 'tmcRunBtn', logId: 'tmcLog', script: 'New-TargetMailContacts.ps1',
-    getArgs: () => {
-      if (!val('tmcSource')) return 'Please choose the Discovery folder or Assessment workbook.';
-      if (!val('tmcCustomer')) return 'Please choose the customer (destination tenant).';
-      const a = ['-Source', val('tmcSource'), '-CustomerPrefix', val('tmcCustomer')];
-      if (ticked('tmcWhatIf')) a.push('-WhatIf');
-      return a;
-    }
-  });
-  wireStreamingPage({
-    btnId: 'tmpRunBtn', logId: 'tmpLog', script: 'Restore-MailboxPermissions.ps1',
-    getArgs: () => {
-      if (!val('tmpSource')) return 'Please choose the Run Assessment output folder or workbook.';
-      if (!val('tmpCustomer')) return 'Please choose the customer (destination tenant).';
-      const a = ['-Source', val('tmpSource'), '-CustomerPrefix', val('tmpCustomer')];
-      if (val('tmpMapping')) a.push('-MappingFile', val('tmpMapping'));
-      if (ticked('tmpNoAutoMap')) a.push('-NoAutoMapping');
-      if (ticked('tmpWhatIf')) a.push('-WhatIf');
-      return a;
-    }
-  });
-  wireStreamingPage({
-    btnId: 'sggRunBtn', logId: 'sggLog', script: 'Get-DomainGroupGuests.ps1', csvBtnId: 'sggOpenCsvBtn',
-    getArgs: () => {
-      const domain = val('sggDomain').replace(/^@/, '');
-      if (!domain) return 'Please enter or pick a domain.';
-      const a = ['-Domain', domain];
-      if (val('sggSource'))   a.push('-Source', val('sggSource'));
-      if (val('sggOutput'))   a.push('-OutputCsv', val('sggOutput'));
-      if (val('sggTenantId')) a.push('-TenantId', val('sggTenantId'));
-      return a;
-    }
-  });
-
-  // ── Misc Scripts - List Domain Team Memberships ─────────────────────────────
-  const domainTeamsRunBtn = document.getElementById('domainTeamsRunBtn');
-  if (domainTeamsRunBtn) {
-    const openCsvBtn = document.getElementById('domainTeamsOpenCsvBtn');
-    let lastCsv = '';
-    openCsvBtn?.addEventListener('click', () => { if (lastCsv) window.electronAPI.openFile(lastCsv); });
-
-    domainTeamsRunBtn.addEventListener('click', async () => {
-      const domain   = document.getElementById('domainTeamsDomain').value.trim().replace(/^@/, '');
-      const user     = document.getElementById('domainTeamsUser').value.trim();
-      const output   = document.getElementById('domainTeamsOutput').value.trim();
-      const tenantId = document.getElementById('domainTeamsTenantId').value.trim();
-      const stdChans = document.getElementById('domainTeamsStdChannels').checked;
-      if (!domain) { alert('Please enter or pick a domain.'); return; }
-
-      const logPre = document.getElementById('domainTeamsLogPre');
-      logPre.textContent = '';
-      lastCsv = '';
-      openCsvBtn?.classList.add('hidden');
-      domainTeamsRunBtn.disabled = true;
-      domainTeamsRunBtn.textContent = 'Running…';
-
-      const args = ['-Domain', domain];
-      if (user)     args.push('-User', user);
-      if (output)   args.push('-OutputCsv', output);
-      if (tenantId) args.push('-TenantId', tenantId);
-      if (stdChans) args.push('-IncludeStandardChannels');
-
-      window.electronAPI.onPsOutput((text) => {
-        logPre.textContent += text;
-        logPre.scrollTop = logPre.scrollHeight;
-      });
-      try {
-        const result = await runStreamingScript('Get-DomainTeamMemberships.ps1', args);
-        logPre.textContent += result.success ? '\n✓ Done\n' : `\n✗ Failed (exit ${result.code})\n`;
-        const m = logPre.textContent.match(/^\S+ CSV : (.+\.csv)\s*$/m);
-        if (result.success && m) { lastCsv = m[1].trim(); openCsvBtn?.classList.remove('hidden'); }
-      } catch (err) {
-        logPre.textContent += `\nError: ${err.message || err}\n`;
-      } finally {
-        window.electronAPI.offPsOutput();
-        domainTeamsRunBtn.disabled = false;
-        domainTeamsRunBtn.textContent = '▶ List Memberships';
       }
     });
   }
@@ -5043,8 +4663,25 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ══════════════════════════════════════════════════════════════════════════
-  // FLY EXECUTIVE BRIEF  (VGMigrations\FlyBrief\Invoke-FlyBriefs.ps1)
+  // FLY EXECUTIVE BRIEF
   // ══════════════════════════════════════════════════════════════════════════
+
+
+  // Email checkbox toggle
+  const flyBriefSendEmailCheckbox = document.getElementById('flyBriefSendEmail');
+  const flyBriefEmailOptions = document.getElementById('flyBriefEmailOptions');
+
+  if (flyBriefSendEmailCheckbox && flyBriefEmailOptions) {
+    flyBriefSendEmailCheckbox.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        flyBriefEmailOptions.classList.remove('hidden');
+      } else {
+        flyBriefEmailOptions.classList.add('hidden');
+      }
+    });
+  }
+
+  // Generate Brief button handler
   const generateFlyBriefBtn = document.getElementById('generateFlyBriefBtn');
   const flyBriefLog = document.getElementById('flyBriefLog');
   const flyBriefLogOutput = document.getElementById('flyBriefLogOutput');
@@ -5052,183 +4689,152 @@ document.addEventListener('DOMContentLoaded', () => {
   const openFlyBriefBtn = document.getElementById('openFlyBriefBtn');
   const flyBriefPreview = document.getElementById('flyBriefPreview');
   const flyBriefPreviewContent = document.getElementById('flyBriefPreviewContent');
-  const flyEsc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const flyNum = (n) => (typeof n === 'number' ? n.toLocaleString() : '-');
 
   if (generateFlyBriefBtn) {
     generateFlyBriefBtn.addEventListener('click', async () => {
-      const customerPrefix = document.getElementById('flyBriefCustomer').value.trim();
-      if (!customerPrefix) { alert('Please select a customer'); return; }
-      if (!(await ensureCurrentBuild())) { alert('The Migration Toolkit has been updated. Close the app completely and reopen it, then generate the brief again.'); return; }
-      // The brief is titled with the customer prefix; internal email domains are detected from FLY's data.
-      // (Settings → Customers AccountName is the admin sign-in and Domain a tenant prefix - neither fits.)
-      const options = {
-        customerPrefix,
-        outputPath: document.getElementById('flyBriefOutputPath').value.trim(),
-        exportFolder: getFlyReportsFolder(customerPrefix),   // downloaded reports, if a folder was set on the TechTeam screen
-        generatePdf: document.getElementById('flyBriefGeneratePdf').checked,
-        autoOpen: document.getElementById('flyBriefAutoOpen').checked
-      };
+      console.log('Generate FLY Brief clicked');
 
+      // Get form values
+      const customerName = document.getElementById('flyBriefCustomer').value.trim();
+      const outputPath = document.getElementById('flyBriefOutputPath').value.trim();
+      const generatePdf = document.getElementById('flyBriefGeneratePdf').checked;
+      const autoOpen = document.getElementById('flyBriefAutoOpen').checked;
+      const sendEmail = document.getElementById('flyBriefSendEmail').checked;
+
+      // Validation
+      if (!customerName) {
+        alert('Please enter a customer name');
+        return;
+      }
+
+      // Email options
+      let emailOptions = null;
+      if (sendEmail) {
+        const emailTo = document.getElementById('flyBriefEmailTo').value.trim();
+        const emailSubject = document.getElementById('flyBriefEmailSubject').value.trim() ||
+                            `Migration Executive Brief - ${customerName}`;
+        const emailBody = document.getElementById('flyBriefEmailBody').value.trim();
+
+        if (!emailTo) {
+          alert('Please enter recipient email address(es)');
+          return;
+        }
+
+        emailOptions = {
+          to: emailTo,
+          subject: emailSubject,
+          body: emailBody
+        };
+      }
+
+      // Show log section
       flyBriefLog.classList.remove('hidden');
-      flyBriefPreview.classList.add('hidden');
-      downloadFlyBriefBtn.classList.add('hidden');
-      openFlyBriefBtn.classList.add('hidden');
-      flyBriefLogOutput.textContent = `Connecting to AvePoint FLY for "${customerPrefix}"...${options.exportFolder ? '\nUsing downloaded FLY reports from ' + options.exportFolder : ''}\n\n`;
-      showFlyReportActions(flyBriefLog, [], 'flyBriefActions');
+      flyBriefLogOutput.textContent = 'Connecting to AvePoint FLY...\n';
+
+      // Disable button
       generateFlyBriefBtn.disabled = true;
       generateFlyBriefBtn.textContent = 'Processing...';
 
-      const stopBtn = document.getElementById('globalStopBtn');
-      if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = '■ Stop Script'; stopBtn.style.display = 'inline-flex'; }
-      window.electronAPI.onPsOutput((text) => {
-        // Per-file paths aren't useful here - the all-areas brief is linked below when the run finishes
-        const shown = text.split(/(?<=\n)/).filter(l => !/^\s*(PACK )?(HTML|PDF):\s/.test(l)).join('');
-        if (!shown) return;
-        flyBriefLogOutput.textContent += shown;
-        flyBriefLogOutput.scrollTop = flyBriefLogOutput.scrollHeight;
-      });
-
       try {
-        const result = await window.electronAPI.generateFlyBrief(options);
-        const briefs = result.briefs || [];
-        const ok = briefs.filter(b => b.status === 'OK');
-        const failed = briefs.filter(b => b.status !== 'OK');
-        const pack = ok.find(b => b.workload === 'All');   // summary page + one page per area
+        const result = await window.electronAPI.generateFlyBriefFromApi({
+          customerName,
+          outputPath,
+          generatePdf,
+          autoOpen,
+          email: emailOptions
+        });
 
         if (result.success) {
-          flyBriefLogOutput.textContent += `\n✅ ${ok.length - (pack ? 1 : 0)} area brief(s) built${pack ? ' + the all-areas executive brief' : ''}${failed.length ? `, ${failed.length} failed` : ''}.\n`;
-        } else {
-          flyBriefLogOutput.textContent += `\n❌ ${result.error}\n`;
-        }
-        failed.forEach(b => { flyBriefLogOutput.textContent += `   ✗ ${b.project}: ${b.status}\n`; });
-        showFlyReportActions(flyBriefLog, result.actions, 'flyBriefActions');
-        flyBriefLogOutput.scrollTop = flyBriefLogOutput.scrollHeight;
+          flyBriefLogOutput.textContent += '\n✅ Briefs generated successfully!\n';
 
-        const firstPdf = (pack && pack.pdfPath) ? pack : ok.find(b => b.pdfPath);
-        if (firstPdf) {
-          downloadFlyBriefBtn.classList.remove('hidden');
-          downloadFlyBriefBtn.setAttribute('data-pdf-path', firstPdf.pdfPath);
-        }
-        if (result.outputFolder) {
-          openFlyBriefBtn.classList.remove('hidden');
-          openFlyBriefBtn.setAttribute('data-output-path', result.outputFolder);
-        }
+          if (result.briefs && result.briefs.length > 0) {
+            flyBriefLogOutput.textContent += `\n${result.briefs.length} brief(s) created:\n\n`;
 
-        // Show only the all-areas brief; the per-area files are still written to the output folder.
-        // If the combined brief failed, fall back to listing the area briefs so there is still something to open.
-        const shownBriefs = pack ? [pack] : ok;
-        if (shownBriefs.length) {
-          let html = `<div style="font-size:12px;line-height:1.6;"><strong>${flyEsc(options.clientName || customerPrefix || 'Migration')}</strong> &middot; generated ${flyEsc(new Date().toLocaleString())}<br><br>`;
-          shownBriefs.forEach(b => {
-            const s = b.summary;
-            html += b === pack
-              ? `<div style="margin-bottom:12px;"><strong>All areas</strong> &mdash; executive brief for email (summary page + one page per area)`
-              : `<div style="margin-bottom:12px;"><strong>${flyEsc(b.workload)}</strong> &mdash; ${flyEsc(b.project)}`;
-            if (b.pdfPath) html += ` &middot; <a href="#" data-open-path="${flyEsc(b.pdfPath)}">PDF</a>`;
-            if (b.htmlPath) html += ` &middot; <a href="#" data-open-path="${flyEsc(b.htmlPath)}">HTML</a>`;
-            html += '<br>';
-            if (b.source && b !== pack) html += `<span style="opacity:.7">Source: ${flyEsc(b.source)}</span><br>`;
-            if (s && s.m) {
-              html += `Mappings: ${flyNum(s.m.total)} total, ${flyNum(s.m.finished)} finished, ${flyNum(s.m.exceptions)} with exceptions, ${flyNum(s.m.failed)} failed<br>`;
-              html += (s.source === 'api' ? '' : `Objects migrated: ${flyNum(s.m.ok)} &middot; `) + `Data: ${typeof s.m.gb === 'number' ? s.m.gb.toFixed(1) : '-'} GB<br>`;
-              if (s.sec) html += `Permissions: ${flyNum(s.sec.ok)} / ${flyNum(s.sec.total)} OK<br>`;
-              if (s.links) html += `Sharing links: ${flyNum(s.links.total)} total, ${flyNum(s.links.anyoneEdit)} "anyone can edit"<br>`;
+            result.briefs.forEach((brief, index) => {
+              flyBriefLogOutput.textContent += `${index + 1}. ${brief.workload}:\n`;
+              flyBriefLogOutput.textContent += `   HTML: ${brief.htmlPath}\n`;
+              if (brief.pdfPath) {
+                flyBriefLogOutput.textContent += `   PDF:  ${brief.pdfPath}\n`;
+              }
+              flyBriefLogOutput.textContent += '\n';
+            });
+
+            // Use first PDF for download button
+            const firstPdf = result.briefs.find(b => b.pdfPath);
+            if (firstPdf) {
+              downloadFlyBriefBtn.classList.remove('hidden');
+              downloadFlyBriefBtn.setAttribute('data-pdf-path', firstPdf.pdfPath);
             }
-            html += '</div>';
-          });
-          html += '</div>';
-          flyBriefPreviewContent.innerHTML = html;
-          flyBriefPreviewContent.querySelectorAll('[data-open-path]').forEach(a => {
-            a.addEventListener('click', (e) => { e.preventDefault(); window.electronAPI.openPath(a.dataset.openPath); });
-          });
-          flyBriefPreview.classList.remove('hidden');
+          }
+
+          // Show preview with combined stats
+          if (result.briefs && result.briefs.length > 0 && flyBriefPreview && flyBriefPreviewContent) {
+            flyBriefPreview.classList.remove('hidden');
+
+            let previewHtml = '<div style="font-family: monospace; font-size: 12px;">';
+            previewHtml += `<strong>Migration Summary - ${customerName}</strong><br>`;
+            previewHtml += `<strong>Generated:</strong> ${new Date().toLocaleDateString()}<br><br>`;
+
+            result.briefs.forEach(brief => {
+              if (brief.summary) {
+                const s = brief.summary;
+                previewHtml += `<strong>━━━ ${brief.workload} ━━━</strong><br>`;
+                previewHtml += `<strong>Mappings:</strong> ${s.m.total} total, ${s.m.finished} finished, ${s.m.failed} failed<br>`;
+                previewHtml += `<strong>Objects:</strong> ${s.m.ok.toLocaleString()} migrated successfully<br>`;
+                previewHtml += `<strong>Data Size:</strong> ${s.m.gb.toFixed(2)} GB<br>`;
+                if (s.sec) {
+                  previewHtml += `<strong>Permissions:</strong> ${s.sec.ok} / ${s.sec.total} OK<br>`;
+                }
+                if (s.links) {
+                  previewHtml += `<strong>Shared Links:</strong> ${s.links.total} total, ${s.links.anyoneEdit} anonymous edit<br>`;
+                }
+                previewHtml += '<br>';
+              }
+            });
+
+            previewHtml += '</div>';
+            flyBriefPreviewContent.innerHTML = previewHtml;
+          }
+
+          if (result.emailSent) {
+            flyBriefLogOutput.textContent += `\n📧 Email sent to: ${emailOptions.to}\n`;
+          }
+
+          if (result.outputFolder) {
+            openFlyBriefBtn.classList.remove('hidden');
+            openFlyBriefBtn.setAttribute('data-output-path', result.outputFolder);
+          }
+
+        } else {
+          flyBriefLogOutput.textContent += `\n❌ Error: ${result.error}\n`;
         }
       } catch (err) {
         console.error('Generate FLY Brief error:', err);
         flyBriefLogOutput.textContent += `\n❌ Error: ${err.message}\n`;
       } finally {
-        window.electronAPI.offPsOutput();
-        if (stopBtn) stopBtn.style.display = 'none';
         generateFlyBriefBtn.disabled = false;
-        generateFlyBriefBtn.innerHTML = '<span class="btn-icon">📄</span> Generate Brief';
+        generateFlyBriefBtn.textContent = '📄 Generate Brief';
       }
     });
   }
 
-  // ── Fly TechTeam Report: interactive drill-down HTML (no PDF), opened automatically by main.js ──
-  const genTechBtn = document.getElementById('generateFlyTechBtn');
-  const techCustSel = document.getElementById('flyTechCustomer');
-  if (techCustSel) techCustSel.addEventListener('change', () => {
-    document.getElementById('flyTechReportsFolder').value = getFlyReportsFolder(techCustSel.value);
-  });
-  // Executive Brief: say when a customer's downloaded reports folder (set on the TechTeam screen) will be used
-  const briefCust = document.getElementById('flyBriefCustomer'), briefNote = document.getElementById('flyBriefReportsNote');
-  const updateBriefNote = () => {
-    const f = getFlyReportsFolder(briefCust.value);
-    briefNote.textContent = f ? 'Using downloaded FLY reports from ' + f + ' (folder set on the Fly TechTeam Report screen). Reports older than 7 days are re-run in FLY.' : '';
-    briefNote.classList.toggle('hidden', !f);
-  };
-  if (briefCust && briefNote) { briefCust.addEventListener('change', updateBriefNote); briefCust.addEventListener('input', updateBriefNote); }
-  if (genTechBtn) {
-    const techLog = document.getElementById('flyTechLog'), techOut = document.getElementById('flyTechLogOutput');
-    const openTechBtn = document.getElementById('openFlyTechBtn'), openTechFolderBtn = document.getElementById('openFlyTechFolderBtn');
-    genTechBtn.addEventListener('click', async () => {
-      const customerPrefix = document.getElementById('flyTechCustomer').value.trim();
-      if (!customerPrefix) { alert('Please select a customer'); return; }
-      if (!(await ensureCurrentBuild())) { alert('The Migration Toolkit has been updated. Close the app completely and reopen it, then run the TechTeam report again.'); return; }
-      const exportFolder = document.getElementById('flyTechReportsFolder').value.trim();
-      setFlyReportsFolder(customerPrefix, exportFolder);   // remembered for this customer (TechTeam + Executive Brief)
-      techLog.classList.remove('hidden');
-      openTechBtn.classList.add('hidden'); openTechFolderBtn.classList.add('hidden');
-      showFlyReportActions(techLog, [], 'flyTechActions');
-      techOut.textContent = `Building the TechTeam report for "${customerPrefix}"${exportFolder ? ' from ' + exportFolder + ' + live FLY status' : ' from live FLY status'}...\n\n`;
-      genTechBtn.disabled = true;
-      const stopBtn = document.getElementById('globalStopBtn');
-      if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = '■ Stop Script'; stopBtn.style.display = 'inline-flex'; }
-      window.electronAPI.onPsOutput((text) => {
-        // keep the log readable: drop the per-part progress lines of large multi-file reports
-        const shown = text.split(/(?<=\n)/).filter(l => !/objects\(\d+\)\.csv:/.test(l)).join('');
-        if (!shown) return;
-        techOut.textContent += shown;
-        techOut.scrollTop = techOut.scrollHeight;
-      });
-      try {
-        const result = await window.electronAPI.generateFlyBrief({ customerPrefix, mode: 'tech', exportFolder });
-        // only ever offer the TechTeam report itself (never an executive brief from the same run)
-        const report = (result.briefs || []).find(b => b.status === 'OK' && b.workload === 'TechTeam' && b.htmlPath);
-        if (result.success && report) {
-          techOut.textContent += `\n✅ TechTeam report ready and opened in your browser:\n   ${report.htmlPath}\n`;
-          openTechBtn.classList.remove('hidden'); openTechBtn.setAttribute('data-path', report.htmlPath);
-        } else {
-          techOut.textContent += `\n❌ ${result.error || 'The report was not built - see the log above.'}\n`;
-        }
-        if (result.outputFolder) { openTechFolderBtn.classList.remove('hidden'); openTechFolderBtn.setAttribute('data-path', result.outputFolder); }
-        showFlyReportActions(techLog, result.actions, 'flyTechActions');
-      } catch (err) {
-        techOut.textContent += `\n❌ Error: ${err.message}\n`;
-      } finally {
-        window.electronAPI.offPsOutput();
-        if (stopBtn) stopBtn.style.display = 'none';
-        genTechBtn.disabled = false;
-        techOut.scrollTop = techOut.scrollHeight;
-      }
-    });
-    [openTechBtn, openTechFolderBtn].forEach(b => b && b.addEventListener('click', () => {
-      const p = b.getAttribute('data-path'); if (p) window.electronAPI.openPath(p);
-    }));
-  }
-
+  // Download PDF button
   if (downloadFlyBriefBtn) {
-    downloadFlyBriefBtn.addEventListener('click', () => {
-      const p = downloadFlyBriefBtn.getAttribute('data-pdf-path');
-      if (p) window.electronAPI.openPath(p);
+    downloadFlyBriefBtn.addEventListener('click', async () => {
+      const pdfPath = downloadFlyBriefBtn.getAttribute('data-pdf-path');
+      if (pdfPath) {
+        await window.electronAPI.openPath(pdfPath);
+      }
     });
   }
+
+  // Open output folder button
   if (openFlyBriefBtn) {
-    openFlyBriefBtn.addEventListener('click', () => {
-      const p = openFlyBriefBtn.getAttribute('data-output-path');
-      if (p) window.electronAPI.openPath(p);
+    openFlyBriefBtn.addEventListener('click', async () => {
+      const outputPath = openFlyBriefBtn.getAttribute('data-output-path');
+      if (outputPath) {
+        await window.electronAPI.openPath(outputPath);
+      }
     });
   }
 

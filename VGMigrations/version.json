@@ -1,7 +1,15 @@
 {
-  "version": "2.9.276",
+  "version": "2.9.277",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.277",
+      "date": "2026-12-03",
+      "changes": [
+        "REWIND: the whole toolkit is back to how it was on Friday 27 Nov 2026 (v2.9.241, commit 5536339), at the user's request. Everything from v2.9.242 to v2.9.276 is undone, including the FLY Executive Brief / TechTeam report work, the 30 Nov AOS fixes, the Home jobs dashboard, the Source -> Target menu and the Discovery changes. That code is still in git history (last at 4ecae27) for anything to be brought back one at a time",
+        "Kept on top of 27 Nov: AOS sign-in (Sign in to AOS) now waits until the portal is actually signed in instead of saving an unsigned session and closing the browser while the sign-in box is still showing; .gitignore and installer protections against publishing tenant data and secrets; bootstrap.js and the index.html path fix so installed copies load updated screens; the Client Secret is no longer written to the script log; Encrypt-Secret.ps1 verifies the encrypted secret; Deploy-ToServer.ps1 no longer copies the encrypted secret"
+      ]
+    },
     {
       "version": "2.9.276",
       "date": "2026-12-03",

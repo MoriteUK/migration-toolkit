@@ -1177,13 +1177,13 @@ try {
 
     $step11Opts = Show-Step11OptionsDialog -DefaultCountries $defaultCountryCodes -BreakGlassUpn $BreakGlassUpn
     if ($step11Opts) {
-        $step11CountryCodes = $step11Opts.Countries
+        $trustedCountries = $step11Opts.Countries
         $BreakGlassUpn    = $step11Opts.BreakGlassUpn
     } else {
-        $step11CountryCodes = $defaultCountryCodes
-        Write-Log "[INFO] Step 11: Using default trusted countries ($($step11CountryCodes -join ', ')) and break-glass '$BreakGlassUpn'." "INFO"
+        $trustedCountries = $defaultCountryCodes
+        Write-Log "[INFO] Step 11: Using default trusted countries ($($trustedCountries -join ', ')) and break-glass '$BreakGlassUpn'." "INFO"
     }
-    Write-Log "[INFO] Step 11: Trusted countries for named locations: $($step11CountryCodes -join ', ')" "INFO"
+    Write-Log "[INFO] Step 11: Trusted countries for named locations: $($trustedCountries -join ', ')" "INFO"
 
     # Resolve the break-glass account to an object id so it can be added to each
     # policy's conditions.users.excludeUsers (an emergency-access bypass).
@@ -1203,7 +1203,7 @@ try {
     $locationMap = @{}
     $existingLocations = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/identity/conditionalAccess/namedLocations").value
 
-    foreach ($code in $step11CountryCodes) {
+    foreach ($code in $trustedCountries) {
         $name = "Trusted Country - $code"
         $existing = $existingLocations | Where-Object { $_.displayName -eq $name }
         if ($existing) {
@@ -1251,7 +1251,7 @@ try {
         }
         if ($policyName -eq "Block Access Outside Approved Countries") {
             $excludeLocationIds = @()
-            foreach ($code in $step11CountryCodes) { if ($locationMap.ContainsKey($code)) { $excludeLocationIds += $locationMap[$code] } }
+            foreach ($code in $trustedCountries) { if ($locationMap.ContainsKey($code)) { $excludeLocationIds += $locationMap[$code] } }
             $policyObj.conditions.locations.excludeLocations = $excludeLocationIds
         }
         if ($breakGlassId) {
@@ -1280,7 +1280,7 @@ try {
     if ($createdCount -eq 0) {
         Add-Summary 11 "Deploy_Conditional_Access_Policies" "Skipped (all policies already existed)$bgNote"
     } else {
-        Add-Summary 11 "Deploy_Conditional_Access_Policies" "Success ($createdCount created, $skippedCount already existed; countries: $($step11CountryCodes -join ','))$bgNote"
+        Add-Summary 11 "Deploy_Conditional_Access_Policies" "Success ($createdCount created, $skippedCount already existed; countries: $($trustedCountries -join ','))$bgNote"
     }
 } catch {
     Write-Log "[ERROR] Step 11 failed: $(Get-FullErrorMessage $_)" "ERROR"
@@ -1425,44 +1425,19 @@ if ($AdminUPN) {
             $policyCreated = $true
         }
 
-        # Apply a Set-Mailbox change to every mailbox one at a time, so a mailbox Exchange refuses
-        # (e.g. it still has an address on a domain that is not accepted in this tenant) is named
-        # in the log instead of being skipped silently while the step still reports OK.
-        $step13Mailboxes = @(Get-Mailbox -ResultSize Unlimited)
-        $setEachMailbox = {
-            param([string]$What, [hashtable]$Params)
-            $failed = [System.Collections.Generic.List[string]]::new()
-            foreach ($mbx in $step13Mailboxes) {
-                try { Set-Mailbox -Identity $mbx.ExchangeObjectId.ToString() @Params -ErrorAction Stop }
-                catch { $failed.Add("$($mbx.PrimarySmtpAddress): $(($_.Exception.Message -replace '^\|+','').Trim())") }
-            }
-            $ok = $step13Mailboxes.Count - $failed.Count
-            if ($failed.Count -eq 0) {
-                Write-Log "[OK] Step 13: $What on all $ok mailbox(es)." "OK"
-            } else {
-                Write-Log "[WARN] Step 13: $What on $ok of $($step13Mailboxes.Count) mailbox(es). Exchange refused $($failed.Count) - fix them and re-run this step:" "WARN"
-                foreach ($f in $failed) { Write-Log "         $f" "WARN" }
-            }
-            return $failed.Count
-        }
-
-        $step13Failures = 0
         if ($policyCreated) {
             Set-RoleAssignmentPolicy -id $newPolicyName -IsDefault -ErrorAction Stop
-            Write-Log "[OK] Step 13: Set '$newPolicyName' as the default role assignment policy." "OK"
-            $step13Failures += & $setEachMailbox "Assigned '$newPolicyName'" @{ RoleAssignmentPolicy = $newPolicyName }
+            Get-Mailbox -ResultSize Unlimited | Set-Mailbox -RoleAssignmentPolicy $newPolicyName
+            Write-Log "[OK] Step 13: Set '$newPolicyName' as default and assigned to all mailboxes." "OK"
         }
 
         # Enable mailbox audit logging (idempotent - safe to always set)
-        $step13Failures += & $setEachMailbox "Mailbox audit logging enabled" @{ AuditEnabled = $true }
+        Get-Mailbox -ResultSize Unlimited | Set-Mailbox -AuditEnabled $true
         Set-OrganizationConfig -AuditDisabled $false
+        Write-Log "[OK] Step 13: Mailbox audit logging enabled." "OK"
 
         Add-Content $auditLog "=== END SCRIPT RUN (combined) ===`n"
-        if ($step13Failures -gt 0) {
-            Add-Summary 13 "Configure_Exchange_Online_Settings" "Partial ($step13Failures mailbox update(s) refused - see log)"
-        } else {
-            Add-Summary 13 "Configure_Exchange_Online_Settings" "Success"
-        }
+        Add-Summary 13 "Configure_Exchange_Online_Settings" "Success"
     } catch {
         Write-Log "[ERROR] Step 13 failed: $(Get-FullErrorMessage $_)" "ERROR"
         Add-Content $auditLog "ERROR: $(Get-FullErrorMessage $_)"

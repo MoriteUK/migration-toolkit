@@ -36,7 +36,7 @@ function Show-MigrationRunnerForm {
         if (-not (Test-Path $script:ConfigPath)) { return $null }
         try {
             $cfg    = Get-Content $script:ConfigPath -Raw | ConvertFrom-Json
-            $secure = ConvertTo-FlySecureSecret $cfg.EncSecret
+            $secure = $cfg.EncSecret | ConvertTo-SecureString
             $bstr   = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
             $plain  = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
             [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)

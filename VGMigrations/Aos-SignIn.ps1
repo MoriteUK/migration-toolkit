@@ -27,8 +27,7 @@ if (-not (Test-Path $connector)) {
 Write-Host "AOS Sign-In" -ForegroundColor Cyan
 Write-Host "═══════════════════════════════" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "A browser window will open. Sign in to AvePoint (AOS / Fly portal) with YOUR OWN AvePoint account," -ForegroundColor Yellow
-Write-Host "not a source or target tenant account. The session is saved automatically once the portal loads." -ForegroundColor Yellow
+Write-Host "A browser window will open. Complete Microsoft SSO, then close the browser." -ForegroundColor Yellow
 Write-Host ""
 
 & $node.Source $connector --mode=login

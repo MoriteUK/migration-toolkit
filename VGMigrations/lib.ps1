@@ -146,24 +146,6 @@ try {
     $script:GearBitmap = $gBmp
 } catch {}
 
-# ── FLY CLIENT SECRET (v2.9.274) ──────────────────────────────────────────────
-# EncSecret in %APPDATA%\FlyMigration\config.json is DPAPI-encrypted (ConvertFrom-SecureString):
-# only the Windows account + machine that saved it can decrypt it. A config.json copied from
-# another machine (e.g. the fly-config.json Deploy-ToServer.ps1 used to ship) or saved under a
-# different Windows account fails with "Error occurred during a cryptographic operation".
-# This turns that into the actual fix.
-function ConvertTo-FlySecureSecret {
-    param([string]$EncSecret)
-    if (-not $EncSecret) { throw 'No Fly Client Secret saved. Open Settings > Config, enter the Client Secret and click Save.' }
-    try { return ($EncSecret | ConvertTo-SecureString -ErrorAction Stop) }
-    catch {
-        throw ("The saved Fly Client Secret can't be decrypted by this Windows account ($env:USERDOMAIN\$env:USERNAME on $env:COMPUTERNAME). " +
-               "Windows only lets the account and computer that saved it decrypt it, so it was saved somewhere else " +
-               "(for example a config.json copied from another machine). " +
-               "Fix: Settings > Config > enter the Fly Client Secret again > Save.")
-    }
-}
-
 # ── SHARED CONFIG ─────────────────────────────────────────────────────────────
 $script:SharedConfigPath = Join-Path $env:LOCALAPPDATA "FlyMigration\shared-config.json"
 
@@ -543,15 +525,11 @@ function Find-FlyDestinationConnection {
 
     $connList = Get-ConnList
 
-    # Does this customer already have a connection of THIS workload's type? (A connection of another
-    # type is no use: Fly rejects it with "Source and destination platforms are not matched".)
-    $existing = $connList | Where-Object {
-        $_.name -and $_.name.ToLower() -like "$prefixLower*" -and $_.connectionType -eq $expectedType
-    }
+    # Check if any connections exist for this customer prefix
+    $existing = $connList | Where-Object { $_.name -and $_.name.ToLower() -like "$prefixLower*" }
 
     if (-not $existing -and $CustomerDomain) {
-        # The connector skips connections that already exist, so this only fills in the missing ones
-        Write-Host "No $Workload connection found for '$prefix' — creating missing connections via AOS portal..." -ForegroundColor Yellow
+        Write-Host "No connections found for '$prefix' — creating via AOS portal..." -ForegroundColor Yellow
         $ok = Invoke-FlyConnectorCreate -TenantName $prefix -TenantSearch $CustomerDomain
         if ($ok) {
             Write-Host "Connections created — re-querying..." -ForegroundColor Cyan
@@ -560,22 +538,27 @@ function Find-FlyDestinationConnection {
         }
     }
 
-    # Name starts with the prefix AND the connection is this workload's type. No fallback to another
-    # type: e.g. a Teams Chat connection used for Exchange fails with "platforms are not matched".
+    # Best match: name starts with prefix AND correct workload type
     $conn = $connList | Where-Object {
         $_.name -and $_.name.ToLower() -like "$prefixLower*" -and $_.connectionType -eq $expectedType
     } | Select-Object -First 1
 
+    # Fallback: any connection whose name starts with the customer prefix
     if (-not $conn) {
-        $available = ($connList | Where-Object { $_.name -and $_.name.ToLower() -like "$prefixLower*" } |
+        $conn = $connList | Where-Object {
+            $_.name -and $_.name.ToLower() -like "$prefixLower*"
+        } | Select-Object -First 1
+    }
+
+    if (-not $conn) {
+        $available = ($connList | Where-Object { $_.name } |
                       Select-Object -ExpandProperty name | Sort-Object -Unique) -join "`n  "
-        if (-not $available) { $available = '(none)' }
         $hint = if ($CustomerDomain) {
-            "The connector ran but the $Workload connection was not created. Check the connector log (path above), fix the cause, then run again: existing connections are skipped."
+            "The connector ran but the connection may not have been created successfully. Check the connector logs."
         } else {
             "Add the customer domain in Settings → Customer, then retry."
         }
-        throw "No $Workload destination connection found for '$prefix'.`n$hint`n`n'$prefix' connections in Fly:`n  $available"
+        throw "No destination connection found for '$prefix' ($Workload).`n$hint`n`nAvailable connections:`n  $available"
     }
 
     Write-Host "Using connection: $($conn.name)" -ForegroundColor Green

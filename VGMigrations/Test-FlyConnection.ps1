@@ -24,12 +24,7 @@ try {
     }
 
     if ($rawCfg.EncSecret) {
-        try { $secureSecret = $rawCfg.EncSecret | ConvertTo-SecureString -ErrorAction Stop }
-        catch {
-            # v2.9.274: DPAPI - only the Windows account + machine that saved the secret can decrypt it
-            Write-Output "ERROR: The saved Client Secret can't be decrypted by this Windows account ($env:USERDOMAIN\$env:USERNAME on $env:COMPUTERNAME) - it was saved on another machine or account. Enter the Client Secret again and click Save, then test again."
-            exit 1
-        }
+        $secureSecret = $rawCfg.EncSecret | ConvertTo-SecureString
         $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureSecret)
         $clientSecret = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
         [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
