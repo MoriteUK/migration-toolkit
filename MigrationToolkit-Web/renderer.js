@@ -2522,7 +2522,7 @@ async function saveSettings() {
       config.ClientSecret = clientSecret;
     }
 
-    console.log('Saving config:', config);
+    console.log('Saving config:', { ...config, ClientSecret: config.ClientSecret ? '********' : undefined });
 
     const result = await window.electronAPI.saveConfig(config);
 

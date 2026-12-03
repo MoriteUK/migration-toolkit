@@ -118,7 +118,8 @@ function executePowerShellScript(scriptName, args = [], { timeoutMs = 0 } = {}) 
     });
 
     const logFile = openScriptLog(scriptName);
-    logFile.write(`Args: ${args.join(' ')}\n\n`);
+    // Never write the plain-text Client Secret to the log
+    logFile.write(`Args: ${scriptName === 'Encrypt-Secret.ps1' ? '-Secret ********' : args.join(' ')}\n\n`);
 
     let stdout = '';
     let stderr = '';
@@ -597,12 +598,12 @@ function registerIPCHandlers() {
       if (config.ClientSecret) {
         try {
           const encryptResult = await executePowerShellScript('Encrypt-Secret.ps1', ['-Secret', config.ClientSecret]);
-          if (encryptResult.success && encryptResult.output) {
-            mergedConfig.EncSecret = encryptResult.output.trim();
-            delete mergedConfig.ClientSecret; // Remove plain text
-          }
+          const enc = encryptResult && encryptResult.success && (encryptResult.output || '').trim();
+          if (!enc) return { success: false, error: 'Failed to encrypt the Client Secret - nothing was saved. Try again.' };
+          mergedConfig.EncSecret = enc;
+          delete mergedConfig.ClientSecret; // Remove plain text
         } catch (encError) {
-          return { success: false, error: 'Failed to encrypt secret: ' + encError.message };
+          return { success: false, error: 'Failed to encrypt secret: ' + (encError.error || encError.message || encError) };
         }
       }
 

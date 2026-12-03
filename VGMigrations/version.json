@@ -1,7 +1,15 @@
 {
-  "version": "2.9.275",
+  "version": "2.9.276",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.276",
+      "date": "2026-12-03",
+      "changes": [
+        "Settings > Config Save no longer writes the plain-text Client Secret into the script log (Logs folder) or the DevTools console",
+        "Encrypt-Secret.ps1 checks the encrypted secret decrypts back to the same value, and Save reports an error instead of silently keeping the old secret if encryption fails"
+      ]
+    },
     {
       "version": "2.9.275",
       "date": "2026-12-03",
