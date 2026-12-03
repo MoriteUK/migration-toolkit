@@ -1,7 +1,19 @@
 {
-  "version": "2.9.270",
+  "version": "2.9.271",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.271",
+      "date": "2026-12-03",
+      "changes": [
+        "Installed copies of the app (C:\\Program Files\\Migration Toolkit) now pick up screen changes from in-app updates. The app's screens and main process are built into resources\\app.asar, which updates cannot change; Check-Updates copied the new screens to resources\\MigrationToolkit-Web, which nothing loaded. So installed machines got script updates but kept the screens from whenever the installer was built (the last one: 11 August 2026). New entry point bootstrap.js runs resources\\MigrationToolkit-Web\\main.js when VGMigrations\\version.json is newer than the version the installer was built from (resources\\build-version.json). Needs a one-time reinstall from a new installer; updates after that bring the screens with them",
+        "main.js loads index.html by absolute path so the updated copy loads its own screens",
+        "Update-TeamsChannelsCache.ps1 and Update-DistributionGroupsCache.ps1 return as do-nothing stand-ins that exit successfully, so the old Refresh Discovery Cache screen still installed on existing machines stops failing after a normal update",
+        "Installer version (package.json) set to 2.9.271 - it had stayed at 2.7.0",
+        "Installer no longer packages machine-local files. The build copied everything in VGMigrations except a few named files, so installers carried the build machine's appcreds_*.json (tenant app client secrets), backup-* config folders, .claude settings and the Assessment\\Cache dumps. Its exclusions now mirror .gitignore; the 2.9.271 installer holds only files that are in the repo (2.6 MB of scripts, was 107 MB)",
+        "Assessment\\Cache (tenant-wide SharePoint site, Teams member and distribution-group member lists, about 78 MB) removed from the repository and added to .gitignore. They had been committed since 2 September and are no longer used"
+      ]
+    },
     {
       "version": "2.9.270",
       "date": "2026-12-03",

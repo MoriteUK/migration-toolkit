@@ -1,8 +1,8 @@
 {
   "name": "migration-toolkit",
-  "version": "2.7.0",
+  "version": "2.9.271",
   "description": "Migration Toolkit - Modern Electron + React UI",
-  "main": "main.js",
+  "main": "bootstrap.js",
   "scripts": {
     "start": "electron .",
     "dev": "cross-env NODE_ENV=development electron .",
@@ -28,6 +28,7 @@
       "output": "dist"
     },
     "files": [
+      "bootstrap.js",
       "main.js",
       "preload.js",
       "renderer.js",
@@ -36,6 +37,10 @@
       "public/**/*"
     ],
     "extraResources": [
+      {
+        "from": "../VGMigrations/version.json",
+        "to": "build-version.json"
+      },
       {
         "from": "../VGMigrations",
         "to": "VGMigrations",
@@ -48,6 +53,25 @@
           "!tenant-sites.json",
           "!tenant-sites.meta.json",
           "!domains.json",
+          "!shared-config.json",
+          "!config.json",
+          "!**/fly-config.json",
+          "!appcreds_*.json",
+          "!appdata-config.json",
+          "!localappdata-shared-config.json",
+          "!backup-*/**",
+          "!Assessment/Cache/**",
+          "!.claude/**",
+          "!.env",
+          "!.env.local",
+          "!**/*.log",
+          "!**/*.xlsx",
+          "!**/*.tmp",
+          "!**/*.temp",
+          "!**/*.bak",
+          "!**/*-old.*",
+          "!**/~$*",
+          "!test-output/**",
           "!design-system/**",
           "!*.md"
         ]

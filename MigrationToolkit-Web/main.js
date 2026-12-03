@@ -62,7 +62,9 @@ function createWindow() {
     show: false  // Don't show until maximized
   });
 
-  mainWindow.loadFile('index.html');
+  // Absolute path: a relative loadFile resolves against the app root (inside app.asar), not this
+  // file's folder - which matters when bootstrap.js runs an updated copy of main.js (v2.9.271).
+  mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
   // Maximize onto the target display, then show
   mainWindow.maximize();
