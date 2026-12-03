@@ -782,25 +782,12 @@ async function setup() {
   }
 
   const browser = await chromium.launch({ channel: 'msedge', headless: HEADLESS });
-
   const context = await browser.newContext({ storageState: STORAGE_STATE });
   const page    = await context.newPage();
 
   page.on('pageerror',     err => logWarn(`page error: ${err.message}`));
   page.on('console',       msg => { if (msg.type() === 'error') logWarn(`console: ${msg.text()}`); });
   page.on('requestfailed', req => logWarn(`req failed: ${req.method()} ${req.url()}`));
-
-  // Diagnostics (v2.9.273): every window the portal opens - where it goes, how long it stays
-  context.on('page', p => {
-    const t0 = Date.now();
-    logStep(`[window] opened ${p.url() || 'about:blank'}`);
-    p.on('framenavigated', f => { if (f === p.mainFrame()) logStep(`[window] -> ${f.url().split('?')[0]}`); });
-    p.on('close', () => {
-      const s = (Date.now() - t0) / 1000;
-      logStep(`[window] closed after ${s.toFixed(1)}s`);
-      if (s < 8) logWarn(`[window] closed by itself after ${s.toFixed(1)}s - too quick for a person; it probably signed in automatically with a cached account`);
-    });
-  });
 
   // Verify session is alive
   logStep('navigating to dashboard to verify session');
@@ -814,17 +801,6 @@ async function setup() {
     await browser.close();
     process.exit(5);
   }
-
-  // v2.9.273: now that the AOS session is up, drop the Microsoft sign-in cookies. The saved
-  // session comes from signing in to AOS with YOUR account, so those cookies made every
-  // consent window sign in silently as you (not the target tenant admin) and close before
-  // you could type. Without them Microsoft asks who to sign in as. AvePoint's own cookies
-  // (identity/fly.avepointonlineservices.com) are untouched, so the portal stays signed in.
-  const msCookieDomain = /(^|\.)login\.(microsoftonline|microsoft|live)\.com$|(^|\.)account\.live\.com$/i;
-  const beforeCount = (await context.cookies()).length;
-  await context.clearCookies({ domain: msCookieDomain });
-  const afterCount = (await context.cookies()).length;
-  logStep(`cleared ${beforeCount - afterCount} Microsoft sign-in cookie(s) - consent windows will ask who to sign in as`);
 
   for (const task of tasks) {
     logTask(`${task.id} STARTED tenant="${task.tenantDisplayName}"`);
@@ -855,7 +831,6 @@ async function setup() {
     }
   }
 
-  await waitForOpenAuthWindows(context);
   await browser.close();
   logInfo('==== SETUP MODE END ====');
   emit({ event: 'done', message: `Log: ${LOG_FILE}` });
@@ -970,10 +945,21 @@ async function addOneTenant(page, task) {
   let platformConnectClicked = false;
   for (const b of platformConnectBtn) {
     if (await b.isVisible({ timeout: 2_000 }).catch(() => false)) {
-      // Microsoft OAuth window: wait (up to 30 s to appear, 5 min to finish) for the user
-      const seen = await clickAndAwaitAuthWindow(page, () => b.click(), `${task.id} tenant sign-in`);
+      // Listen for a Playwright-managed popup (window.open OAuth flow)
+      const popupPromise = page.waitForEvent('popup', { timeout: 5_000 }).catch(() => null);
+      await b.click();
       platformConnectClicked = true;
-      if (seen) await page.waitForTimeout(2_000);
+
+      const popup = await popupPromise;
+      if (popup) {
+        // Playwright caught the OAuth window — wait for user to finish logging in
+        logStep(`${task.id} Microsoft login popup detected — waiting for authentication (up to 5 min)...`);
+        await popup.waitForEvent('close', { timeout: 300_000 });
+        logStep(`${task.id} login popup closed — continuing`);
+        await page.waitForTimeout(2_000);
+      }
+      // If popup is null the OAuth may be opening in a separate OS window that
+      // Playwright cannot track. Fall through and wait for the search box below.
       break;
     }
   }
@@ -1321,65 +1307,6 @@ async function addOneAppProfile(page, task) {
 }
 
 // ---------------------------------------------------------------------------
-// Microsoft sign-in / consent windows (v2.9.272)
-// ---------------------------------------------------------------------------
-// The callers used to wait only 5 s for the popup event. When Microsoft's page
-// opened later than that (slow machine or slow sign-in page), the popup was never
-// tracked: the script carried on, and browser.close() at the end shut the sign-in
-// box before the user could type. Now: watch for ANY new window for up to 30 s,
-// fall back to scanning context.pages() for one we missed, and never close the
-// browser while a Microsoft sign-in window is still open.
-const AUTH_URL_RE        = /login\.microsoftonline\.com|login\.microsoft\.com|login\.live\.com|account\.live\.com/i;
-const AUTH_APPEAR_MS     = 30_000;
-const AUTH_COMPLETE_MS   = 300_000;
-
-// Click something that opens a Microsoft sign-in/consent window, then wait for the
-// user to finish (window closes). Returns true if a window was seen.
-async function clickAndAwaitAuthWindow(page, clickFn, label) {
-  const context = page.context();
-  const before  = new Set(context.pages());
-  const newPagePromise = context.waitForEvent('page', { timeout: AUTH_APPEAR_MS }).catch(() => null);
-  await clickFn();
-
-  let win = await newPagePromise;
-  if (!win) win = context.pages().find(p => !before.has(p) && !p.isClosed()) || null;
-
-  if (!win) {
-    // Same-tab redirect to Microsoft instead of a popup?
-    if (AUTH_URL_RE.test(page.url())) {
-      logStep(`${label}: sign-in opened in the main tab - waiting up to 5 min to return`);
-      await page.waitForURL(u => !AUTH_URL_RE.test(String(u)), { timeout: AUTH_COMPLETE_MS }).catch(() => {});
-      return true;
-    }
-    logWarn(`${label}: no sign-in window appeared within ${AUTH_APPEAR_MS / 1000}s`);
-    return false;
-  }
-
-  if (win.isClosed()) {
-    logStep(`${label}: window opened and closed by itself (already signed in)`);
-    return true;
-  }
-  await win.waitForLoadState('domcontentloaded', { timeout: 15_000 }).catch(() => {});
-  logStep(`${label}: window open (${win.url() || 'about:blank'}) - waiting up to 5 min for the user`);
-  emit({ event: 'info', message: `${label}: complete the Microsoft sign-in/consent window (up to 5 minutes).` });
-  await win.waitForEvent('close', { timeout: AUTH_COMPLETE_MS }).catch(() =>
-    logWarn(`${label}: window still open after 5 min`));
-  logStep(`${label}: window closed`);
-  return true;
-}
-
-// Before closing the browser: wait for any Microsoft sign-in window still open
-// (one opened late or never tracked), so it isn't closed under the user.
-async function waitForOpenAuthWindows(context) {
-  const open = () => context.pages().filter(p => !p.isClosed() && AUTH_URL_RE.test(p.url()));
-  if (open().length === 0) return;
-  logWarn(`a Microsoft sign-in window is still open - waiting up to 5 min before closing the browser`);
-  emit({ event: 'info', message: 'A Microsoft sign-in window is still open - finish it; the browser stays open for up to 5 minutes.' });
-  const deadline = Date.now() + AUTH_COMPLETE_MS;
-  while (open().length > 0 && Date.now() < deadline) await new Promise(r => setTimeout(r, 1000));
-}
-
-// ---------------------------------------------------------------------------
 // Grant Admin Consent for all consent links/buttons on the current page.
 // The "Consent to apps" wizard step shows one <a> "Consent" link per app
 // (Fly, Fly for Power Platform, Fly delegated app, etc.) — all must be clicked.
@@ -1415,7 +1342,6 @@ async function grantAdminConsent(page, task, rowLocator) {
   logStep(`${task.id} grantAdminConsent: start`);
 
   let anyGranted = false;
-  let misses = 0;
   const MAX_ROUNDS = 12; // safety cap — AvePoint currently has 6 apps
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -1432,13 +1358,19 @@ async function grantAdminConsent(page, task, rowLocator) {
     logStep(`${task.id} consent round ${round + 1}: clicking`);
     emit({ event: 'info', message: `Admin consent ${round + 1}: approve in the Microsoft popup that opens.` });
 
-    // AvePoint's OAuth callback calls window.close() when consent is done
-    const seen = await clickAndAwaitAuthWindow(page, () => link.click({ timeout: 5_000 }),
-                                               `${task.id} consent ${round + 1}`);
-    await page.waitForTimeout(seen ? 800 : 1500);
-    if (seen) { misses = 0; } else if (++misses >= 2) {
-      logWarn(`${task.id} consent links opened no window twice in a row - stopping (grant manually if needed)`);
-      break;
+    const popupPromise = page.waitForEvent('popup', { timeout: 5_000 }).catch(() => null);
+    await link.click({ timeout: 5_000 });
+
+    const popup = await popupPromise;
+    if (popup) {
+      logStep(`${task.id} popup: ${popup.url()}`);
+      // AvePoint's OAuth callback calls window.close() — do not close early
+      await popup.waitForEvent('close', { timeout: 300_000 });
+      logStep(`${task.id} consent ${round + 1} popup closed`);
+      await page.waitForTimeout(800);
+    } else {
+      logWarn(`${task.id} consent ${round + 1} popup not tracked — waiting 3s`);
+      await page.waitForTimeout(3_000);
     }
 
     anyGranted = true;
@@ -1451,7 +1383,11 @@ async function grantAdminConsent(page, task, rowLocator) {
     await page.waitForTimeout(300);
     const ctxItem = page.locator('[role="menuitem"]').filter({ hasText: /consent/i }).first();
     if (await ctxItem.isVisible({ timeout: 1000 }).catch(() => false)) {
-      if (await clickAndAwaitAuthWindow(page, () => ctxItem.click(), `${task.id} row consent`)) {
+      const popupPromise = page.waitForEvent('popup', { timeout: 5_000 }).catch(() => null);
+      await ctxItem.click();
+      const popup = await popupPromise;
+      if (popup) {
+        await popup.waitForEvent('close', { timeout: 300_000 });
         anyGranted = true;
       }
     } else {

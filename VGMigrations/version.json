@@ -1,7 +1,16 @@
 {
-  "version": "2.9.274",
+  "version": "2.9.275",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.275",
+      "date": "2026-12-03",
+      "changes": [
+        "Reverted AOS Setup and Discovery to how they were in v2.9.256 (before the Home jobs dashboard), at the user's request after sign-in/consent problems: fly-connector.js, search-domain.ps1, Assessment/Run-Assessment.ps1, the three Update-*Cache.ps1 scripts and the Discovery Cache screen are back to their v2.9.256 versions",
+        "This undoes v2.9.267-2.9.270 and v2.9.272-2.9.273 for those screens (source-tenant pinning, onmicrosoft.com refusal, SPO system-browser sign-in, rebuilt cache refresh, consent-window waiting and cookie clearing). Everything else (jobs dashboard, Source -> Target menu, installer fixes, Client Secret message) is kept",
+        "Note: the Discovery Cache refresh buttons did not work in v2.9.256 either; Discovery does not need them - it reads the SharePoint site list itself when the cache is missing or older than 7 days"
+      ]
+    },
     {
       "version": "2.9.274",
       "date": "2026-12-03",
