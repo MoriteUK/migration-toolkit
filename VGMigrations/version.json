@@ -1,7 +1,14 @@
 {
-  "version": "2.9.271",
+  "version": "2.9.272",
   "releaseDate": "2026-12-03",
   "changelog": [
+    {
+      "version": "2.9.272",
+      "date": "2026-12-03",
+      "changes": [
+        "AOS Setup (Create App Profile & Grant Consent): the Microsoft sign-in box no longer disappears before you can type. fly-connector.js tracked the sign-in/consent window only if it opened within 5 seconds of the click; a slower window was never seen, so the script carried on and closed the browser, sign-in box included. It now watches for any new window for up to 30 seconds, also catches a window it missed or a sign-in in the same tab, waits up to 5 minutes for you to finish, and won't close the browser while a Microsoft sign-in window is still open. The consent loop stops after two clicks that open no window, rather than waiting 30 seconds on each of up to 12 rounds"
+      ]
+    },
     {
       "version": "2.9.271",
       "date": "2026-12-03",
