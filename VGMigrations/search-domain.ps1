@@ -401,7 +401,7 @@ function Export-SafeCsv {
             Timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
         }
         try {
-            $placeholder | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8 -Force
+            $placeholder | Export-Csv -Path $Path -Encoding UTF8 -Force
             Write-Log "No results for '$Label' — wrote placeholder row to $(Split-Path $Path -Leaf)" -Level WARN
         } catch {
             Write-Log "Failed to write placeholder for '$Label': $_" -Level ERROR
@@ -409,7 +409,7 @@ function Export-SafeCsv {
         return
     }
     try {
-        $Data | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8 -Force
+        $Data | Export-Csv -Path $Path -Encoding UTF8 -Force
         Write-Log "Exported $($Data.Count) record(s) → $(Split-Path $Path -Leaf)" -Level SUCCESS
     }
     catch { Write-Log "Failed to export '$Label': $_" -Level ERROR }
@@ -958,6 +958,14 @@ if ($Domain -match '\.onmicrosoft\.com$') {
     Write-Host '       Discovery searches the source tenant for the customer''s real email domain (e.g. comlab-ulm.de).' -ForegroundColor Red
     Write-Host '       Check Settings > Customers: the Domain column should hold that email domain, not the target tenant.' -ForegroundColor Red
     exit 1
+}
+if ($Domain -notmatch '\.') {
+    # Not fatal (the business-unit filter still finds the users), but every section that matches
+    # on the email domain - proxy addresses, groups, sites - is then a loose substring match.
+    Write-Host ''
+    Write-Host "WARNING: '$Domain' isn't a full email domain (expected something like $Domain.de or $Domain.com)." -ForegroundColor Yellow
+    Write-Host '         Sections that match on the domain will be less accurate. Check the Domain column in Settings > Customers.' -ForegroundColor Yellow
+    Write-Host ''
 }
 $DomainPrefix = ($Domain -split '\.')[0]
 
@@ -3204,15 +3212,29 @@ try {
     $DeviceResults = [System.Collections.Generic.List[object]]::new()
     if (-not $GraphAvailable) { Write-Log "Graph unavailable — skipping Devices." -Level WARN }
     else {
-        # Retrieve all member users, then filter to those whose UPN belongs to this domain.
-        $userUri = "https://graph.microsoft.com/v1.0/users?`$filter=userType eq 'Member'&`$select=id,displayName,userPrincipalName,accountEnabled"
-        $allTenantUsers = @(Invoke-GraphGetAll -Uri $userUri)
-        $domainSuffix = "@$($Domain.ToLower())"
-        $domainUsers = @($allTenantUsers | Where-Object {
-            $upn = Get-ObjProp $_ 'userPrincipalName'
-            $upn -and $upn.ToLower().EndsWith($domainSuffix)
-        })
-        Write-Log "Tenant has $($allTenantUsers.Count) member user(s); $($domainUsers.Count) match domain '$Domain'."
+        if ($matchedUsers -and $matchedUsers.Count -gt 0) {
+            # Use the users section 2 already found (honours -BusinessUnitId and works even
+            # when -Domain isn't a full email domain). Graph's /users/{upn} takes the UPN as id.
+            $domainUsers = @($matchedUsers | Where-Object { $_.UserPrincipalName } | ForEach-Object {
+                [PSCustomObject]@{
+                    id                = $_.UserPrincipalName
+                    userPrincipalName = $_.UserPrincipalName
+                    displayName       = $_.DisplayName
+                    accountEnabled    = if ($null -ne $_.AccountEnabled) { $_.AccountEnabled } else { $_.Enabled }
+                }
+            })
+            Write-Log "Using $($domainUsers.Count) user(s) from section 2."
+        } else {
+            # Retrieve all member users, then filter to those whose UPN belongs to this domain.
+            $userUri = "https://graph.microsoft.com/v1.0/users?`$filter=userType eq 'Member'&`$select=id,displayName,userPrincipalName,accountEnabled"
+            $allTenantUsers = @(Invoke-GraphGetAll -Uri $userUri)
+            $domainSuffix = "@$($Domain.ToLower())"
+            $domainUsers = @($allTenantUsers | Where-Object {
+                $upn = Get-ObjProp $_ 'userPrincipalName'
+                $upn -and $upn.ToLower().EndsWith($domainSuffix)
+            })
+            Write-Log "Tenant has $($allTenantUsers.Count) member user(s); $($domainUsers.Count) match domain '$Domain'."
+        }
 
         if ($domainUsers.Count -eq 0) {
             Write-Log "No users found matching '*$Domain' — no devices to scan." -Level WARN
@@ -3917,7 +3939,12 @@ try {
         $skuMap = @{}
         $skuJob = $null
         try {
+            # A thread job's runspace doesn't see the parent's imported modules, and the Graph
+            # module may live outside PSModulePath (e.g. OneDrive Documents), so import the exact
+            # same module file - same assembly, so it shares the existing Graph sign-in.
+            $mgAuthPath = (Get-Module Microsoft.Graph.Authentication | Select-Object -First 1).Path
             $skuJob = Start-ThreadJob -ScriptBlock {
+                if ($using:mgAuthPath) { Import-Module $using:mgAuthPath -ErrorAction Stop }
                 (Invoke-MgGraphRequest -Uri 'https://graph.microsoft.com/v1.0/subscribedSkus' -Method GET -OutputType PSObject -ErrorAction Stop).value
             }
             if (-not (Wait-Job -Job $skuJob -Timeout 30)) {
@@ -4142,7 +4169,7 @@ try {
                 RecordCount = $rows
             }
         })
-    $summaryData | Export-Csv -Path $summaryPath -NoTypeInformation -Encoding UTF8 -Force
+    $summaryData | Export-Csv -Path $summaryPath -Encoding UTF8 -Force
 } catch { Write-Log "Error generating summary: $_" -Level ERROR }
 
 Write-Log "Merging CSV files into a single Excel workbook..."

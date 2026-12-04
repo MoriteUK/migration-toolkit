@@ -1,7 +1,17 @@
 {
-  "version": "2.9.283",
+  "version": "2.9.284",
   "releaseDate": "2026-12-04",
   "changelog": [
+    {
+      "version": "2.9.284",
+      "date": "2026-12-04",
+      "changes": [
+        "Discovery step 12 (Entra Registered Devices) uses the users step 2 found (business unit filter) instead of matching UPNs on @<domain>, so it no longer finds nobody when the domain is entered without its suffix, and no longer lists the whole tenant again",
+        "Discovery step 22 (User Licenses): the subscribedSkus lookup imports the Graph module inside its thread job - it failed with 'Invoke-MgGraphRequest is not recognized', which left License Counts empty and licence names unresolved",
+        "Discovery warns when the domain has no dot (e.g. saatmann instead of saatmann.de) - check the Domain column in Settings > Customers",
+        "Removed the obsolete -NoTypeInformation switch from Discovery's CSV exports (PowerShell 7.7 printed a warning for every file)"
+      ]
+    },
     {
       "version": "2.9.283",
       "date": "2026-12-04",
