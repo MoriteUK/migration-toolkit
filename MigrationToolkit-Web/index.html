@@ -470,69 +470,27 @@
       <div id="discoveryCacheView" class="view-container hidden">
         <h2 class="view-title">Refresh Discovery Cache</h2>
         <p class="form-help" style="margin-bottom:16px;">
-          M365 Discovery reads SharePoint sites, Teams/channels/members, and distribution groups
-          from these caches instead of walking the whole tenant on every run - it refuses to
-          start if the SharePoint or Teams cache is missing or more than 7 days old (the
-          Distribution Groups cache is optional - Discovery falls back to a live query if it's
-          missing or stale). Refresh them here first, or whenever the source tenant's
-          sites/Teams/groups may have changed materially.
+          M365 Discovery needs the list of every SharePoint site in the source tenant. Refreshing it
+          here saves it for 7 days (in %LOCALAPPDATA%\FlyMigration\tenant-sites.json), and Discovery
+          then skips its own SharePoint sign-in. If the list is missing or older than 7 days,
+          Discovery signs in to SharePoint itself and saves a fresh copy, so this is optional.
         </p>
 
         <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Source Tenant</h3>
+          <h3 class="form-card-title">SharePoint Sites</h3>
           <div class="form-group-tight">
             <label class="form-label">SPO Admin URL</label>
             <input type="text" class="form-input form-input-compact" id="cacheSharePointAdminUrl"
                    placeholder="https://ourvolaris-admin.sharepoint.com">
-            <small class="form-help">Same value (or default) M365 Discovery uses - keys all three caches to this source tenant.</small>
+            <small class="form-help">The source tenant's SharePoint admin URL. Your browser opens to sign in as a SharePoint admin, then every site is listed with Get-SPOSite -Limit All (a few minutes).</small>
           </div>
-          <div class="form-actions" style="margin-top:4px;">
-            <button type="button" class="btn btn-success btn-xs" id="refreshAllCachesBtn">
-              🔁 Refresh Everything
-            </button>
-          </div>
-          <small class="form-help">Runs all three refreshes below one after another (SharePoint → Teams → Distribution Groups), each in its own sign-in window, sharing the log underneath.</small>
-          <div id="refreshAllCachesLog" class="hidden" style="margin-top:12px;">
-            <pre id="refreshAllCachesLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; max-height:420px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
-          </div>
-        </div>
-
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">SharePoint Sites (+ OneDrive)</h3>
-          <p class="form-help">Walks every site in the tenant via Get-SPOSite -Limit All. Requires Microsoft.Online.SharePoint.PowerShell.</p>
           <div class="form-actions">
             <button type="button" class="btn btn-success btn-xs" id="refreshSpoSitesCacheBtn">
               ▶ Refresh SharePoint Sites Cache
             </button>
           </div>
           <div id="refreshSpoSitesCacheLog" class="hidden" style="margin-top:12px;">
-            <pre id="refreshSpoSitesCacheLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
-          </div>
-        </div>
-
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Teams Channels &amp; Members</h3>
-          <p class="form-help">Walks every Team, every channel (incl. private/shared membership), tenant-wide via Microsoft Graph. Its own sign-in window.</p>
-          <div class="form-actions">
-            <button type="button" class="btn btn-success btn-xs" id="refreshTeamsChannelsCacheBtn">
-              ▶ Refresh Teams Channels Cache
-            </button>
-          </div>
-          <div id="refreshTeamsChannelsCacheLog" class="hidden" style="margin-top:12px;">
-            <pre id="refreshTeamsChannelsCacheLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
-          </div>
-        </div>
-
-        <div class="form-card form-card-compact">
-          <h3 class="form-card-title">Distribution Groups &amp; Members</h3>
-          <p class="form-help">Walks every distribution group and mail-enabled security group, tenant-wide, with members, via Exchange Online. Optional - Discovery falls back to a live per-VBU query if this cache is missing or more than 14 days old, so it's safe to skip. Its own sign-in window.</p>
-          <div class="form-actions">
-            <button type="button" class="btn btn-success btn-xs" id="refreshDLsCacheBtn">
-              ▶ Refresh Distribution Groups Cache
-            </button>
-          </div>
-          <div id="refreshDLsCacheLog" class="hidden" style="margin-top:12px;">
-            <pre id="refreshDLsCacheLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
+            <pre id="refreshSpoSitesCacheLogPre" style="background:#1a1b2e; color:#cdd6f4; font-family:'Cascadia Code','Consolas','Courier New',monospace; font-size:12px; line-height:1.5; padding:14px 16px; border-radius:6px; max-height:420px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0; min-height:80px;"></pre>
           </div>
         </div>
       </div>
@@ -1505,8 +1463,8 @@
           </div>
 
           <div class="form-group" style="margin-top:8px;">
-            <label class="form-label">Tenant ID <span style="font-weight:400;color:#6B7280">(optional — only if your admin account can see more than one tenant)</span></label>
-            <input type="text" class="form-input form-input-compact" id="restoreTeamMembershipsTenantId" placeholder="e.g. contoso.onmicrosoft.com or a GUID">
+            <label class="form-label">Tenant ID <span style="font-weight:400;color:#6B7280">(optional — leave blank for the source tenant, ourvolaris.onmicrosoft.com)</span></label>
+            <input type="text" class="form-input form-input-compact" id="restoreTeamMembershipsTenantId" placeholder="blank = ourvolaris.onmicrosoft.com">
           </div>
 
           <div class="form-group" style="margin-top:8px;">
@@ -2607,7 +2565,7 @@
     </div>
   </div>
 
-  <script src="renderer.js?v=2.9.278"></script>
+  <script src="renderer.js?v=2.9.283"></script>
 
   <!-- Monitor detail modal -->
   <div id="monitorDetailOverlay" class="dialog-overlay hidden" style="z-index:2000;">

@@ -60,7 +60,7 @@ param(
 
     [switch]$IncludeStandardChannels,
 
-    [string]$TenantId = ''
+    [string]$TenantId = 'ourvolaris.onmicrosoft.com'   # source tenant (v2.9.267)
 )
 
 $ErrorActionPreference = 'Stop'

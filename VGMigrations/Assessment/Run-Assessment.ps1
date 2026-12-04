@@ -6,7 +6,9 @@ param(
     [string]$VbuId,
     [string]$SharePointAdminUrl,
     [string]$OutputPath,
-    [switch]$DeleteRawJson
+    [switch]$DeleteRawJson,
+    # Every sign-in goes to the SOURCE tenant, whichever account is picked (v2.9.267)
+    [string]$SourceTenant = 'ourvolaris.onmicrosoft.com'
 )
 
 # When the caller (e.g. the discovery-menu.ps1 GUI) supplies -VbuDomain, run fully
@@ -197,14 +199,19 @@ if (-not $ctx.SkipSharePoint) {
 }
 
 Write-Host ($PREFIX_INFO + 'Connecting to Exchange Online...') -ForegroundColor DarkGray
-Connect-ExchangeOnline -ShowBanner:$false -ErrorAction Stop
-Write-Host ($PREFIX_OK + 'Exchange Online connected') -ForegroundColor Green
+Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -ErrorAction Stop
+Write-Host ($PREFIX_OK + "Exchange Online connected ($SourceTenant)") -ForegroundColor Green
+$exoDomains = @(Get-AcceptedDomain -ErrorAction SilentlyContinue | ForEach-Object { "$($_.DomainName)" })
+if ($exoDomains.Count -and -not ($exoDomains | Where-Object { $_ -ieq $SourceTenant })) {
+    Write-Host ($PREFIX_FAIL + "WRONG TENANT: Exchange Online is connected to a tenant without $SourceTenant - Discovery must run against the source tenant. Stopping.") -ForegroundColor Red
+    exit 1
+}
 
 $skipGraph  = $false
 $graphStart = Get-Date
 Write-Host ($PREFIX_INFO + 'Connecting to Microsoft Graph...') -ForegroundColor DarkGray
 try {
-    Connect-MgGraph -Scopes $script:GraphScopes -NoWelcome -ErrorAction Stop
+    Connect-MgGraph -Scopes $script:GraphScopes -TenantId $SourceTenant -NoWelcome -ErrorAction Stop
     Write-Host ($PREFIX_OK + 'Microsoft Graph connected') -ForegroundColor Green
 }
 catch {

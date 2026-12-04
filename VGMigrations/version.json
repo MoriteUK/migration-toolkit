@@ -1,7 +1,15 @@
 {
-  "version": "2.9.282",
-  "releaseDate": "2026-12-03",
+  "version": "2.9.283",
+  "releaseDate": "2026-12-04",
   "changelog": [
+    {
+      "version": "2.9.283",
+      "date": "2026-12-04",
+      "changes": [
+        "Brought back the Discovery fixes lost in the 27 Nov rewind (v2.9.267-2.9.270): Discovery signs in to the source tenant (ourvolaris) and stops on the wrong tenant; refuses *.onmicrosoft.com domains; its SharePoint sign-in uses your normal browser (the hidden SPO window could not show its sign-in, so Connect-SPOService failed); Refresh Discovery Cache saves the tenant-sites cache Discovery reads (now in %LOCALAPPDATA%/FlyMigration) and the unused Teams Channels / Distribution Groups caches are gone",
+        "Discovery step 2 (AD Users, cloud-only) with a business unit ID asks Graph only for users whose ExtensionAttribute7 matches, instead of listing every member of the whole tenant first; it falls back to the full list if that query fails or finds nobody. Graph paging progress is logged every 5 pages so a long run does not look stuck"
+      ]
+    },
     {
       "version": "2.9.282",
       "date": "2026-12-03",
@@ -223,7 +231,8 @@
       "changes": [
         "Generate Mapping Files now also writes a .csv next to every .xlsx mapping file in the FLY folder (same name and columns, UTF-8). Import Mappings only reads CSV, so the generated files can be picked straight away without re-saving them from Excel"
       ]
-    },    {
+    },
+    {
       "version": "2.9.255",
       "date": "2026-11-30",
       "changes": [

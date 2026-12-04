@@ -240,7 +240,8 @@ param (
     [string]$BusinessUnitId,
     [switch]$SkipPowerPlatform,      # When set, the upfront Power Platform scan is bypassed (useful for unattended/overnight runs and batch orchestration)
     [string]$OutputPath,             # Base directory for output; overrides (Get-Location) when passed from the Electron UI
-    [string]$SharePointAdminUrl      # SPO admin URL (e.g. https://tenant-admin.sharepoint.com); overrides shared config and the hardcoded default
+    [string]$SharePointAdminUrl,     # SPO admin URL (e.g. https://tenant-admin.sharepoint.com); overrides shared config and the hardcoded default
+    [string]$SourceTenant = 'ourvolaris.onmicrosoft.com'   # Tenant every sign-in goes to. Discovery always reads the SOURCE tenant - never the domain's own tenant, which is the TARGET once the domain has been added there
 )
 
 Set-StrictMode -Version Latest
@@ -610,6 +611,17 @@ function Resolve-SPOExecutable {
     return 'pwsh.exe'
 }
 
+# Tenant-sites cache (v2.9.270): saved per user in %LOCALAPPDATA%\FlyMigration, which is always
+# writable - the script folder is read-only when the app is installed under Program Files, so
+# the cache could never be saved there. The script folder is still read (legacy location).
+function Get-TenantSitesCacheDir { Join-Path $env:LOCALAPPDATA 'FlyMigration' }
+function Find-TenantSitesCache {
+    $dirs = @(Get-TenantSitesCacheDir)
+    $dirs += if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+    @(foreach ($d in $dirs) { Get-ChildItem -Path $d -Filter 'tenant-sites.json' -File -ErrorAction SilentlyContinue }) |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+
 # ─────────────────────────────────────────────────────────────
 # GRAPH HELPERS
 # ─────────────────────────────────────────────────────────────
@@ -675,7 +687,7 @@ function Invoke-GraphGetAll {
                 $pageMs = [int]((Get-Date) - $pageStart).TotalMilliseconds
                 Write-Detail "  page=$page returned $pageCount record(s) in ${pageMs}ms; total=$($results.Count); hasNext=$([bool]$nextUri)"
 
-                if ($page -gt 1 -and ($page % 10 -eq 0)) {
+                if ($page -gt 1 -and ($page % 5 -eq 0)) {
                     Write-Log "Graph paging: page $page, $($results.Count) records"
                 }
             }
@@ -938,6 +950,15 @@ if ([string]::IsNullOrWhiteSpace($Domain)) {
 }
 $Domain = $Domain.Trim().ToLower().TrimStart('@')
 if ([string]::IsNullOrWhiteSpace($Domain)) { throw "No domain supplied." }
+# A *.onmicrosoft.com name is a tenant's own name - for a customer it is the NEW (target) tenant,
+# which has nothing in the source to find. Stop before archiving anything or signing in (v2.9.268).
+if ($Domain -match '\.onmicrosoft\.com$') {
+    Write-Host ''
+    Write-Host "ERROR: '$Domain' is a tenant's own onmicrosoft.com name, not the domain being migrated." -ForegroundColor Red
+    Write-Host '       Discovery searches the source tenant for the customer''s real email domain (e.g. comlab-ulm.de).' -ForegroundColor Red
+    Write-Host '       Check Settings > Customers: the Domain column should hold that email domain, not the target tenant.' -ForegroundColor Red
+    exit 1
+}
 $DomainPrefix = ($Domain -split '\.')[0]
 
 # ─────────────────────────────────────────────────────────────
@@ -1065,7 +1086,7 @@ Write-Detail "================================================"
 
 # 1. Microsoft Graph (interactive sign-in)
 if ($GraphModuleOk) {
-    Write-Log "[1/4] Connecting to Microsoft Graph (tenant: $Domain)..."
+    Write-Log "[1/4] Connecting to Microsoft Graph (source tenant: $SourceTenant)..."
     $graphScopes = @('Directory.Read.All','Group.Read.All','Sites.Read.All','Application.Read.All','User.Read.All','Device.Read.All','DeviceManagementManagedDevices.Read.All','Tasks.Read','Policy.Read.All')
 
     # NOTE: WAM avoidance now happens via the pinned Microsoft.Graph.Authentication 2.33.0 load
@@ -1079,9 +1100,11 @@ if ($GraphModuleOk) {
     [Console]::SetOut($consoleSwallowG)
     [Console]::SetError($consoleSwallowG)
     try {
-        # -TenantId directs the login prompt to the SOURCE company's tenant.
+        # -TenantId pins the sign-in to the SOURCE tenant. It used to pass the discovered domain, which
+        # resolves to whichever tenant has that domain verified - the TARGET once the domain has been
+        # added to its new tenant (v2.9.267).
         # Sign in with an account that has at least Global Reader access there.
-        Connect-MgGraph -Scopes $graphScopes -TenantId $Domain -NoWelcome
+        Connect-MgGraph -Scopes $graphScopes -TenantId $SourceTenant -NoWelcome
         [Console]::SetOut($origOutG); [Console]::SetError($origErrG)
         $GraphAvailable = $true
         Write-Log "Connected to Microsoft Graph." -Level SUCCESS
@@ -1095,7 +1118,7 @@ if ($GraphModuleOk) {
             Write-Log "Graph WAM auth failed — falling back to device-code flow." -Level WARN
             Write-Log "  When prompted, enter the code shown at https://microsoft.com/devicelogin" -Level WARN
             try {
-                Connect-MgGraph -Scopes $graphScopes -TenantId $Domain -NoWelcome -UseDeviceAuthentication
+                Connect-MgGraph -Scopes $graphScopes -TenantId $SourceTenant -NoWelcome -UseDeviceAuthentication
                 $GraphAvailable = $true
                 Write-Log "Connected to Microsoft Graph via device-code." -Level SUCCESS
             } catch {
@@ -1121,7 +1144,13 @@ if ($GraphModuleOk) {
             $ctx = Get-MgContext
             Write-Log "  Signed in as : $($ctx.Account)" -Level SUCCESS
             Write-Log "  Tenant ID    : $($ctx.TenantId)" -Level SUCCESS
-            Write-Log "  Ensure this is the SOURCE company's tenant, not your own." -Level SUCCESS
+            $orgDomains = @()
+            try { $orgDomains = @((Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/organization?$select=verifiedDomains' -OutputType PSObject).value[0].verifiedDomains.name) } catch {}
+            if ($orgDomains.Count -and -not ($orgDomains | Where-Object { $_ -ieq $SourceTenant })) {
+                Write-Log "  WRONG TENANT: signed in to a tenant whose domains are $($orgDomains -join ', ') - Discovery must run against the source tenant $SourceTenant. Stopping." -Level ERROR
+                exit 1
+            }
+            Write-Log "  Confirmed source tenant: $SourceTenant" -Level SUCCESS
         } catch {}
         try {
             $gc = [Microsoft.Graph.PowerShell.Authentication.GraphSession]::Instance.GraphHttpClient
@@ -1166,11 +1195,16 @@ $origStdErr = [Console]::Error
 [Console]::SetOut($consoleSwallow)
 [Console]::SetError($consoleSwallow)
 try {
-    # -Organization directs the connection to the source company's Exchange Online tenant.
-    Connect-ExchangeOnline -ShowBanner:$false -Organization $Domain -CommandName $exoCmds -DisableWAM -ErrorAction Stop *>$null
+    # -Organization pins the connection to the SOURCE tenant (not $Domain - see the Graph note above).
+    Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -DisableWAM -ErrorAction Stop *>$null
     [Console]::SetOut($origStdOut)
     [Console]::SetError($origStdErr)
-    Write-Log "Connected to Exchange Online (org: $Domain)." -Level SUCCESS
+    Write-Log "Connected to Exchange Online (org: $SourceTenant)." -Level SUCCESS
+    $exoDomains = @(Get-AcceptedDomain -ErrorAction SilentlyContinue | ForEach-Object { "$($_.DomainName)" })
+    if ($exoDomains.Count -and -not ($exoDomains | Where-Object { $_ -ieq $SourceTenant })) {
+        Write-Log "WRONG TENANT: Exchange Online is connected to a tenant without $SourceTenant (accepted domains: $($exoDomains -join ', ')). Discovery must run against the source tenant. Stopping." -Level ERROR
+        exit 1
+    }
 } catch {
     # Restore the real console BEFORE anything else writes (logging, device-code prompt, etc.)
     [Console]::SetOut($origStdOut)
@@ -1189,8 +1223,8 @@ try {
         Write-Log "  When prompted, enter the code shown below at https://login.microsoft.com/device" -Level WARN
         try {
             # Device-code output to the screen IS what we want here — don't suppress.
-            Connect-ExchangeOnline -ShowBanner:$false -Organization $Domain -CommandName $exoCmds -Device -ErrorAction Stop
-                    Write-Log "Connected to Exchange Online via device-code (org: $Domain)." -Level SUCCESS
+            Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -Device -ErrorAction Stop
+                    Write-Log "Connected to Exchange Online via device-code (org: $SourceTenant)." -Level SUCCESS
         } catch {
             $deviceExoMsg = $_.Exception.Message.Split([Environment]::NewLine)[0]
             if ($deviceExoMsg -match 'AADSTS1000104|AADSTS53003|blocked|Conditional Access') {
@@ -1226,8 +1260,7 @@ if ($true) {
 
     # If a tenant-sites cache file exists and is recent, we don't need SPO sign-in at all.
     $skipSpoPrompt = $false
-    $cacheBaseDirCheck = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-    $cacheCandCheck = @(Get-ChildItem -Path $cacheBaseDirCheck -Filter 'tenant-sites.json' -File -ErrorAction SilentlyContinue)
+    $cacheCandCheck = @(Find-TenantSitesCache)
     if ($cacheCandCheck.Count -gt 0) {
         $newest = $cacheCandCheck | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         $ageDays = ((Get-Date) - $newest.LastWriteTime).TotalDays
@@ -1313,10 +1346,15 @@ try {
         Write-ChildLog "SPO module loaded but not visible via Get-Module" -Level WARN
     }
 
-    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl ... (interactive sign-in window will appear)"
+    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl -UseSystemBrowser ... (your default browser will open - sign in as SharePoint admin on the source tenant)"
     $connectStart = Get-Date
     try {
-        Connect-SPOService -Url $AdminUrl -ErrorAction Stop
+        # -UseSystemBrowser (v2.9.269): this child runs with no window of its own when Discovery is
+        # started from the app, so the plain Connect-SPOService sign-in popup can't show and the
+        # connect fails (seen as 403 Forbidden within seconds). Same fix as v2.9.119 for
+        # Provision-OneDrives.ps1 and Update-SharePointSitesCache.ps1.
+        try { Disconnect-SPOService -ErrorAction SilentlyContinue } catch {}
+        Connect-SPOService -Url $AdminUrl -UseSystemBrowser:$true -ErrorAction Stop
         $connectElapsed = ((Get-Date) - $connectStart).TotalSeconds
         Write-ChildLog ("Connected to {0} in {1:F1}s" -f $AdminUrl, $connectElapsed) -Level SUCCESS
     } catch {
@@ -1396,12 +1434,14 @@ catch {
 
                         # Also write a persistent cache in the script folder so the next discovery
                         # run skips the SPO sign-in entirely (valid for 7 days).
-                        $cacheDest     = Join-Path $PSScriptRoot 'tenant-sites.json'
-                        $cacheMetaDest = Join-Path $PSScriptRoot 'tenant-sites.meta.json'
+                        $cacheDirOut   = Get-TenantSitesCacheDir
+                        $cacheDest     = Join-Path $cacheDirOut 'tenant-sites.json'
+                        $cacheMetaDest = Join-Path $cacheDirOut 'tenant-sites.meta.json'
                         try {
+                            New-Item -ItemType Directory -Path $cacheDirOut -Force | Out-Null
                             Copy-Item $spoJsonPath $cacheDest -Force
                             $siteCount = @(Get-Content $cacheDest -Raw | ConvertFrom-Json).Count
-                            @{ ExportedAt = (Get-Date -Format 'o'); SiteCount = $siteCount; TenantTag = $Domain } |
+                            @{ ExportedAt = (Get-Date -Format 'o'); SiteCount = $siteCount; TenantTag = $SourceTenant } |
                                 ConvertTo-Json | Set-Content $cacheMetaDest -Encoding UTF8 -Force
                             Write-Log "Persistent SPO cache saved: tenant-sites.json  ($siteCount sites, valid 7 days)" -Level SUCCESS
                         } catch {
@@ -1668,9 +1708,24 @@ try {
             # Get ALL member users in the connected (source) tenant.
             # Filtering by UPN suffix misses users whose UPN ends with .onmicrosoft.com
             # rather than the custom domain — a very common configuration.
-            Write-Log "Cloud-only mode: enumerating all member users in the $Domain tenant..."
-            $graphUserUri = "https://graph.microsoft.com/v1.0/users?`$filter=userType eq 'Member'&`$select=id,userPrincipalName,displayName,givenName,surname,jobTitle,department,companyName,officeLocation,mail,mobilePhone,businessPhones,streetAddress,city,state,postalCode,country,employeeId,accountEnabled,createdDateTime,onPremisesExtensionAttributes,onPremisesSyncEnabled,onPremisesDistinguishedName,onPremisesSamAccountName,proxyAddresses"
-            $graphUsers = @(Invoke-GraphGetAll -Uri $graphUserUri)
+            $userSelect = "id,userPrincipalName,displayName,givenName,surname,jobTitle,department,companyName,officeLocation,mail,mobilePhone,businessPhones,streetAddress,city,state,postalCode,country,employeeId,accountEnabled,createdDateTime,onPremisesExtensionAttributes,onPremisesSyncEnabled,onPremisesDistinguishedName,onPremisesSamAccountName,proxyAddresses"
+            $graphUsers = @()
+            if ($BusinessUnitId) {
+                # Ask Graph for this business unit's users only (advanced query on
+                # extensionAttribute7) instead of pulling every member of the whole tenant.
+                Write-Log "Cloud-only mode: asking Graph for member users with ExtensionAttribute7 = $BusinessUnitId..."
+                $buId = $BusinessUnitId -replace "'", "''"
+                $buUri = "https://graph.microsoft.com/v1.0/users?`$filter=userType eq 'Member' and onPremisesExtensionAttributes/extensionAttribute7 eq '$buId'&`$count=true&`$select=$userSelect"
+                $graphUsers = @(Invoke-GraphGetAll -Uri $buUri -Headers $GraphAdvancedHeaders)
+                if ($graphUsers.Count -eq 0) {
+                    Write-Log "  The business unit query returned no users - falling back to listing every member user in the tenant." -Level WARN
+                }
+            }
+            if ($graphUsers.Count -eq 0) {
+                Write-Log "Cloud-only mode: enumerating all member users in the $Domain tenant (a large tenant can take several minutes - don't stop it)..."
+                $graphUserUri = "https://graph.microsoft.com/v1.0/users?`$filter=userType eq 'Member'&`$select=$userSelect"
+                $graphUsers = @(Invoke-GraphGetAll -Uri $graphUserUri)
+            }
             Write-Log "Graph returned $($graphUsers.Count) member user(s)." -Level $(if ($graphUsers.Count -eq 0) { 'WARN' } else { 'SUCCESS' })
             if ($graphUsers.Count -eq 0) {
                 Write-Log "  No users found. Common causes:" -Level WARN
@@ -1705,7 +1760,7 @@ try {
                         Import-Module ExchangeOnlineManagement -ErrorAction Stop | Out-Null
                         $exoConnections = Get-ConnectionInformation -ErrorAction SilentlyContinue
                         if (-not $exoConnections -or @($exoConnections).Count -eq 0) {
-                            Connect-ExchangeOnline -ShowBanner:$false -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
+                            Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
                         }
                     } catch {
                         return [PSCustomObject]@{ UPN = $upn; Found = $false; Error = "EXO connect failed: $($_.Exception.Message.Split([Environment]::NewLine)[0])"; Mb = $null; Stats = $null; ArchStats = $null }
@@ -1924,7 +1979,7 @@ try {
                     Import-Module ExchangeOnlineManagement -ErrorAction Stop | Out-Null
                     $exoConnections = Get-ConnectionInformation -ErrorAction SilentlyContinue
                     if (-not $exoConnections -or @($exoConnections).Count -eq 0) {
-                        Connect-ExchangeOnline -ShowBanner:$false -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
+                        Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
                     }
                 } catch {
                     return [PSCustomObject]@{ UPN = $upn; Found = $false; Error = "EXO connect failed: $($_.Exception.Message.Split([Environment]::NewLine)[0])"; Mb = $null; Stats = $null; ArchStats = $null }
@@ -2552,12 +2607,12 @@ try {
         # ── Strategy 0 (fastest): use a pre-exported tenant sites cache, if present ──
         # The companion script export-tenant-sites.ps1 produces tenant-sites_<tag>.json
         # next to itself. When found and recent, we load it instead of calling SPO mid-run.
-        $cacheBaseDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-        $cacheCandidates = @(Get-ChildItem -Path $cacheBaseDir -Filter 'tenant-sites.json' -File -ErrorAction SilentlyContinue)
+        $cacheBaseDir = "$(Get-TenantSitesCacheDir) or $(if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path })"
+        $cacheCandidates = @(Find-TenantSitesCache)
         if ($cacheCandidates.Count -gt 0) {
-            # Pick the most recent .json (in case multiple tenants are cached)
-            $cacheFile = $cacheCandidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-            $metaFile  = Join-Path $cacheBaseDir ($cacheFile.BaseName + '.meta.json')
+            # Newest of the per-user and legacy script-folder copies
+            $cacheFile = $cacheCandidates[0]
+            $metaFile  = Join-Path $cacheFile.DirectoryName ($cacheFile.BaseName + '.meta.json')
             $exportedAt = $null
             $siteCount  = $null
             $cacheTenantTag = $null
@@ -2743,10 +2798,15 @@ try {
         Write-ChildLog "SPO module loaded but not visible via Get-Module" -Level WARN
     }
 
-    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl ... (interactive sign-in window will appear)"
+    Write-ChildLog "Calling Connect-SPOService -Url $AdminUrl -UseSystemBrowser ... (your default browser will open - sign in as SharePoint admin on the source tenant)"
     $connectStart = Get-Date
     try {
-        Connect-SPOService -Url $AdminUrl -ErrorAction Stop
+        # -UseSystemBrowser (v2.9.269): this child runs with no window of its own when Discovery is
+        # started from the app, so the plain Connect-SPOService sign-in popup can't show and the
+        # connect fails (seen as 403 Forbidden within seconds). Same fix as v2.9.119 for
+        # Provision-OneDrives.ps1 and Update-SharePointSitesCache.ps1.
+        try { Disconnect-SPOService -ErrorAction SilentlyContinue } catch {}
+        Connect-SPOService -Url $AdminUrl -UseSystemBrowser:$true -ErrorAction Stop
         $connectElapsed = ((Get-Date) - $connectStart).TotalSeconds
         Write-ChildLog ("Connected to {0} in {1:F1}s" -f $AdminUrl, $connectElapsed) -Level SUCCESS
     } catch {
