@@ -1,7 +1,15 @@
 {
-  "version": "2.9.284",
+  "version": "2.9.285",
   "releaseDate": "2026-12-04",
   "changelog": [
+    {
+      "version": "2.9.285",
+      "date": "2026-12-04",
+      "changes": [
+        "Discovery Domain list says where it came from. When the VBU CSV (Settings > VBU CSV path) is not set, missing or unreadable for this Windows account, it used to fall back silently to the Customers list (no VBU IDs); it now shows a warning under Domain with the reason and the path",
+        "VBU CSV reader handles quoted fields (a VBU name with a comma no longer shifts the VBU ID / Email Domain columns) and a UTF-8 BOM before the first header"
+      ]
+    },
     {
       "version": "2.9.284",
       "date": "2026-12-04",

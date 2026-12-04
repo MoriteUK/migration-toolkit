@@ -2155,9 +2155,18 @@ async function loadTargetDomain() {
 }
 
 async function loadDiscoveryDomains() {
+  // Say where the Domain list came from - it used to fall back to Customers silently,
+  // which looked like the VBU list "picking existing connections".
+  const sourceEl = document.getElementById('discoveryDomainSource');
+  const setSource = (text, warn) => {
+    if (!sourceEl) return;
+    sourceEl.textContent = text;
+    sourceEl.style.color = warn ? '#B45309' : '';
+  };
   try {
     const cfgResult = await window.electronAPI.getConfig();
     const csvPath = cfgResult?.config?.VbuCsvPath;
+    let csvProblem = 'no VBU CSV is set in Settings';
 
     // Try to load from VBU CSV if configured
     if (csvPath) {
@@ -2166,9 +2175,13 @@ async function loadDiscoveryDomains() {
         _vbuMap = {};
         _vbuRows = result.rows;
         result.rows.forEach(r => { _vbuMap[r.domain] = r.vbuId; });
+        setSource(`${result.rows.length} domains from the VBU CSV (${csvPath.split(/[\\/]/).pop()}).`, false);
         return;
       }
+      csvProblem = result.success ? `the VBU CSV has no rows (${csvPath})` : `the VBU CSV could not be read: ${result.error} (${csvPath})`;
+      console.warn('VBU CSV not used:', csvProblem);
     }
+    setSource(`Showing Customers from Settings, not the VBU list, because ${csvProblem}. VBU ID won't auto-fill. Set the VBU CSV path in Settings.`, true);
 
     // Fallback: use Customers array from config
     const customers = cfgResult?.config?.Customers;

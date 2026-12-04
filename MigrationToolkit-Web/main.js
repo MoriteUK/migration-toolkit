@@ -512,11 +512,29 @@ function registerIPCHandlers() {
       if (!filePath || !fs.existsSync(filePath)) {
         return { success: false, error: 'File not found', rows: [] };
       }
-      const content = fs.readFileSync(filePath, 'utf8');
+      // Strip a UTF-8 BOM (Excel's "CSV UTF-8") so the first header still matches
+      const content = fs.readFileSync(filePath, 'utf8').replace(/^﻿/, '');
       const lines = content.split(/\r?\n/).filter(l => l.trim());
       if (lines.length < 2) return { success: true, rows: [] };
 
-      const header = lines[0].split(',').map(h => h.trim().toLowerCase());
+      // Quote-aware split: a VBU name like "Acme, Inc" must not shift the columns after it
+      const splitCsv = (line) => {
+        const out = []; let cur = ''; let q = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (q) {
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') q = false;
+            else cur += ch;
+          } else if (ch === '"') q = true;
+          else if (ch === ',') { out.push(cur); cur = ''; }
+          else cur += ch;
+        }
+        out.push(cur);
+        return out;
+      };
+
+      const header = splitCsv(lines[0]).map(h => h.trim().toLowerCase());
       const domainIdx  = header.indexOf('email domain');
       const vbuIdIdx   = header.indexOf('vbu id');
       const vbuNameIdx = header.indexOf('vbu name');
@@ -527,7 +545,7 @@ function registerIPCHandlers() {
 
       const rows = lines.slice(1)
         .map(line => {
-          const cols = line.split(',');
+          const cols = splitCsv(line);
           return {
             domain:  (cols[domainIdx]  || '').trim().toLowerCase(),
             vbuId:   (cols[vbuIdIdx]   || '').trim(),
