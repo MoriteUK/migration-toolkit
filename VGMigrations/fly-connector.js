@@ -119,7 +119,7 @@ async function openSignInBrowser(startUrl) {
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto(startUrl);
-    return { context, page, close: () => browser.close().catch(() => {}) };
+    return { context, page, real: false, close: () => browser.close().catch(() => {}) };
   }
   const { spawn } = require('child_process');
   const profileDir = path.join(path.dirname(STORAGE_STATE), 'edge-profile');
@@ -133,7 +133,7 @@ async function openSignInBrowser(startUrl) {
     await new Promise(r => setTimeout(r, 500));
     try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch {}
   }
-  if (!browser) { try { proc.kill(); } catch {} throw new Error('Edge did not start for sign-in (is it blocked by policy?)'); }
+  if (!browser) { try { proc.kill(); } catch {} throw new Error('Edge did not start (close any Edge window left open by Sign in to AOS / AOS Setup and try again; or Edge is blocked by policy)'); }
   const context = browser.contexts()[0];
   let page = context.pages().find(p => /avepointonlineservices|okta|microsoftonline/i.test(p.url())) || context.pages()[0];
   if (!page) { page = await context.newPage(); await page.goto(startUrl); }
@@ -141,7 +141,7 @@ async function openSignInBrowser(startUrl) {
     try { const s = await browser.newBrowserCDPSession(); await s.send('Browser.close'); } catch {}
     try { proc.kill(); } catch {}
   };
-  return { context, page, close };
+  return { context, page, real: true, close };
 }
 
 async function login() {
@@ -226,13 +226,40 @@ async function create() {
     process.exit(4);
   }
 
-  const browser = await chromium.launch({ channel: 'msedge', headless: HEADLESS });
-  const context = await browser.newContext({ storageState: STORAGE_STATE });
-  const page    = await context.newPage();
+  // v2.9.286: run in the same real Edge window/profile as Sign in to AOS (v2.9.281). A fresh
+  // Playwright browser fed only storageState no longer reaches the signed-in portal after the
+  // Okta/real-Edge sign-in, so every Create Projects run failed at "Could not reach Connections page".
+  let opened;
+  try {
+    opened = await openSignInBrowser(FLY_URL);
+  } catch (err) {
+    emit({ event: 'fatal', message: err.message });
+    process.exit(5);
+  }
+  const { context, page, real, close: closeBrowser } = opened;
+  const browser = { close: closeBrowser };
+  if (!real) {
+    // Playwright fallback (no msedge.exe / headless): load the saved session the old way.
+    try {
+      const saved = JSON.parse(fs.readFileSync(STORAGE_STATE, 'utf8'));
+      if (saved.cookies && saved.cookies.length) await context.addCookies(saved.cookies);
+      await page.goto(FLY_URL);
+    } catch (e) { logWarn(`could not load saved session: ${e.message}`); }
+  }
 
   page.on('pageerror',     err => logWarn(`page error: ${err.message}`));
   page.on('console',       msg => { if (msg.type() === 'error') logWarn(`console: ${msg.text()}`); });
   page.on('requestfailed', req => logWarn(`req failed: ${req.method()} ${req.url()}`));
+
+  emit({ event: 'info', message: 'Edge has opened the AvePoint portal to create the connections - leave it open. If it asks you to sign in, do so (you have 5 minutes).' });
+  try {
+    await page.locator('button[aria-label="Dashboard"]').first().waitFor({ state: 'visible', timeout: 300_000 });
+  } catch (err) {
+    logError(`Portal dashboard never appeared: ${err.message} (last page: ${page.url().split('?')[0]})`);
+    emit({ event: 'fatal', message: `AvePoint portal not signed in after 5 minutes (last page: ${page.url().split('?')[0]}). Run Sign in to AOS, then try again.` });
+    await browser.close();
+    process.exit(5);
+  }
 
   logStep(`Navigating to ${CONNECTIONS_URL}`);
   try {

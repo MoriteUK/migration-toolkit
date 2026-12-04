@@ -410,7 +410,8 @@ function Invoke-FlyConnectorCreate {
     $psi.CreateNoWindow         = $true
     $psi.ArgumentList.Add($connectorJs)
     $psi.ArgumentList.Add('--mode=create')
-    $psi.ArgumentList.Add('--headless')
+    # v2.9.286: no --headless - create runs in the real Edge window/profile that holds the AOS
+    # session from Sign in to AOS (a headless browser with only storageState is not signed in).
     $psi.ArgumentList.Add("--display-name=$TenantName")
 
     $proc = New-Object System.Diagnostics.Process
@@ -427,6 +428,7 @@ function Invoke-FlyConnectorCreate {
         try {
             $obj = $raw | ConvertFrom-Json -ErrorAction Stop
             if ($obj.event -and $obj.message) {
+                if ($obj.event -eq 'fatal') { $failed++ }
                 Write-Host "  [AOS] $($obj.message)" -ForegroundColor Gray
             } elseif ($obj.id -and $obj.status) {
                 $c = switch ($obj.status) { 'CREATED'{'Green'} 'SKIPPED'{'Yellow'} 'FAILED'{'Red'} default{'Gray'} }

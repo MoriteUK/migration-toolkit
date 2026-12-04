@@ -1,7 +1,15 @@
 {
-  "version": "2.9.285",
+  "version": "2.9.286",
   "releaseDate": "2026-12-04",
   "changelog": [
+    {
+      "version": "2.9.286",
+      "date": "2026-12-04",
+      "changes": [
+        "Create Projects: destination connections are created in the same real Edge window/profile as Sign in to AOS (no longer a hidden headless browser fed the saved cookies). Since the v2.9.281 real-Edge sign-in, the headless browser never reached the signed-in portal, so every workload failed with \"Could not reach Connections page\". Leave the Edge window open; if it asks you to sign in, do so (5 minutes)",
+        "A connector fatal error now counts as a failure, instead of printing \"Connections ready: 0 created, 0 already existed\""
+      ]
+    },
     {
       "version": "2.9.285",
       "date": "2026-12-04",
