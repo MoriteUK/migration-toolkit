@@ -256,6 +256,7 @@ $Script:ADCacheUPN   = @{}
 $Script:ADCacheMail  = @{}
 $Script:ADCacheSam   = @{}
 $Script:HybridReady  = $false
+$Script:SourceAdminUpn = $null   # Graph account confirmed on the source tenant; Exchange signs in as it
 
 function Get-OnPremData {
     param([string]$Identifier)
@@ -1164,6 +1165,11 @@ if ($GraphModuleOk) {
                 exit 1
             }
             Write-Log "  Confirmed source tenant: $SourceTenant" -Level SUCCESS
+            # Exchange Online signs in as this same account (-UserPrincipalName). Without it EXO
+            # silently reuses whatever account the browser / token cache last used - e.g. a target
+            # tenant admin from AOS Setup - and -Organization does not stop that (it only applies to
+            # certificate sign-in).
+            $Script:SourceAdminUpn = [string]$ctx.Account
         } catch {}
         try {
             $gc = [Microsoft.Graph.PowerShell.Authentication.GraphSession]::Instance.GraphHttpClient
@@ -1177,6 +1183,11 @@ if ($GraphModuleOk) {
 
 # 2. Exchange Online (interactive sign-in)
 Write-Log "[2/4] Connecting to Exchange Online..."
+$Script:ExoUserArgs = @{}
+if ((Get-Variable -Scope Script -Name SourceAdminUpn -ErrorAction SilentlyContinue) -and $Script:SourceAdminUpn) {
+    $Script:ExoUserArgs['UserPrincipalName'] = $Script:SourceAdminUpn
+    Write-Log "  Exchange Online will sign in as $($Script:SourceAdminUpn) (same account as Graph)."
+}
 $exoCmds = @(
     'Get-AcceptedDomain',
     'Get-EXOMailbox','Get-Mailbox','Get-MailboxStatistics',
@@ -1209,13 +1220,14 @@ $origStdErr = [Console]::Error
 [Console]::SetError($consoleSwallow)
 try {
     # -Organization pins the connection to the SOURCE tenant (not $Domain - see the Graph note above).
-    Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -DisableWAM -ErrorAction Stop *>$null
+    Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -DisableWAM @Script:ExoUserArgs -ErrorAction Stop *>$null
     [Console]::SetOut($origStdOut)
     [Console]::SetError($origStdErr)
     Write-Log "Connected to Exchange Online (org: $SourceTenant)." -Level SUCCESS
     $exoDomains = @(Get-AcceptedDomain -ErrorAction SilentlyContinue | ForEach-Object { "$($_.DomainName)" })
     if ($exoDomains.Count -and -not ($exoDomains | Where-Object { $_ -ieq $SourceTenant })) {
         Write-Log "WRONG TENANT: Exchange Online is connected to a tenant without $SourceTenant (accepted domains: $($exoDomains -join ', ')). Discovery must run against the source tenant. Stopping." -Level ERROR
+        Write-Log "  Exchange reused another account's sign-in. Close all browser windows signed in to that tenant (or sign out of it), then run Discovery again and pick $(if ($Script:SourceAdminUpn) { $Script:SourceAdminUpn } else { 'your ' + $SourceTenant + ' admin account' })." -Level WARN
         exit 1
     }
 } catch {
@@ -1236,7 +1248,7 @@ try {
         Write-Log "  When prompted, enter the code shown below at https://login.microsoft.com/device" -Level WARN
         try {
             # Device-code output to the screen IS what we want here — don't suppress.
-            Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -Device -ErrorAction Stop
+            Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName $exoCmds -Device @Script:ExoUserArgs -ErrorAction Stop
                     Write-Log "Connected to Exchange Online via device-code (org: $SourceTenant)." -Level SUCCESS
         } catch {
             $deviceExoMsg = $_.Exception.Message.Split([Environment]::NewLine)[0]
@@ -1784,7 +1796,8 @@ try {
                         Import-Module ExchangeOnlineManagement -ErrorAction Stop | Out-Null
                         $exoConnections = Get-ConnectionInformation -ErrorAction SilentlyContinue
                         if (-not $exoConnections -or @($exoConnections).Count -eq 0) {
-                            Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
+                            $exoArgs = @{}; if ($using:SourceAdminUpn) { $exoArgs['UserPrincipalName'] = $using:SourceAdminUpn }
+                            Connect-ExchangeOnline -ShowBanner:$false -Organization $using:SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM @exoArgs -ErrorAction Stop | Out-Null
                         }
                     } catch {
                         return [PSCustomObject]@{ UPN = $upn; Found = $false; Error = "EXO connect failed: $($_.Exception.Message.Split([Environment]::NewLine)[0])"; Mb = $null; Stats = $null; ArchStats = $null }
@@ -2003,7 +2016,8 @@ try {
                     Import-Module ExchangeOnlineManagement -ErrorAction Stop | Out-Null
                     $exoConnections = Get-ConnectionInformation -ErrorAction SilentlyContinue
                     if (-not $exoConnections -or @($exoConnections).Count -eq 0) {
-                        Connect-ExchangeOnline -ShowBanner:$false -Organization $SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM -ErrorAction Stop | Out-Null
+                        $exoArgs = @{}; if ($using:SourceAdminUpn) { $exoArgs['UserPrincipalName'] = $using:SourceAdminUpn }
+                            Connect-ExchangeOnline -ShowBanner:$false -Organization $using:SourceTenant -CommandName 'Get-Mailbox','Get-MailboxStatistics' -DisableWAM @exoArgs -ErrorAction Stop | Out-Null
                     }
                 } catch {
                     return [PSCustomObject]@{ UPN = $upn; Found = $false; Error = "EXO connect failed: $($_.Exception.Message.Split([Environment]::NewLine)[0])"; Mb = $null; Stats = $null; ArchStats = $null }

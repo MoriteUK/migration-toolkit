@@ -1,7 +1,15 @@
 {
-  "version": "2.9.289",
+  "version": "2.9.290",
   "releaseDate": "2026-12-06",
   "changelog": [
+    {
+      "version": "2.9.290",
+      "date": "2026-12-06",
+      "changes": [
+        "Discovery: Exchange Online signs in as the same account Graph confirmed on the source tenant (-UserPrincipalName). It used to reuse whatever account was last signed in (e.g. a target tenant admin from AOS Setup), landing in the wrong tenant and stopping with \"WRONG TENANT ... accepted domains: comlabulm.onmicrosoft.com\". -Organization does not prevent this; it only applies to certificate sign-in",
+        "The WRONG TENANT stop now says what to do: close/sign out of browser windows signed in to the other tenant, then run Discovery again with the source admin account"
+      ]
+    },
     {
       "version": "2.9.289",
       "date": "2026-12-06",
