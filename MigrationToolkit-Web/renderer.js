@@ -470,6 +470,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const domainMode = document.querySelector('input[name="domainMode"]:checked')?.value || 'single';
       const vbuId = document.getElementById('discoveryVbuId').value.trim();
       const skipPP = document.getElementById('skipPowerPlatform').checked;
+      const hybrid = document.getElementById('discoveryHybrid')?.checked ?? false;
       const continueOnError = document.getElementById('continueOnError').checked;
       const outputFolder = document.getElementById('outputFolder').value.trim() || 'E:\\Work\\Jolera\\Volaris\\Discovery';
 
@@ -490,7 +491,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       logSection.classList.remove('hidden');
       logOutput.textContent = `Starting discovery for: ${domainsToRun.join(', ')}\n`;
       if (vbuId) logOutput.textContent += `VBU ID: ${vbuId}\n`;
-      logOutput.textContent += `Options: SkipPP=${skipPP}, IncludeMembers=true\n`;
+      logOutput.textContent += `Options: SkipPP=${skipPP}, Hybrid=${hybrid}, IncludeMembers=true\n`;
       logOutput.textContent += `Output: ${outputFolder}\n\n`;
 
       startDiscoveryBtn.disabled = true;
@@ -513,6 +514,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const args = ['-Domain', domain, '-OutputPath', outputFolder, '-IncludeMembers'];
           if (vbuId) args.push('-BusinessUnitId', vbuId);
           if (skipPP) args.push('-SkipPowerPlatform');
+          if (hybrid) args.push('-Hybrid');
           lastResult = await runStreamingScript('search-domain.ps1', args);
           if (!lastResult?.success && !continueOnError) break;
         }

@@ -429,6 +429,13 @@
 
             <div class="form-group">
               <label class="form-checkbox">
+                <input type="checkbox" id="discoveryHybrid" checked>
+                <span>Hybrid (on-prem AD) <span style="font-weight:400;color:#6B7280">(adds on-prem AD users, groups &amp; contacts &mdash; needs the ActiveDirectory module and access to the domain; falls back to cloud-only if AD can't be reached)</span></span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label class="form-checkbox">
                 <input type="checkbox" id="skipTeamMemberships" checked>
                 <span>Skip Domain Team Memberships <span style="font-weight:400;color:#6B7280">(walks every Team/channel in the tenant &mdash; slow; turn on before splitting a domain out)</span></span>
               </label>

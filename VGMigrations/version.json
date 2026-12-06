@@ -1,7 +1,14 @@
 {
-  "version": "2.9.288",
+  "version": "2.9.289",
   "releaseDate": "2026-12-06",
   "changelog": [
+    {
+      "version": "2.9.289",
+      "date": "2026-12-06",
+      "changes": [
+        "Discovery has a Hybrid (on-prem AD) tick box, ticked by default. It passes -Hybrid to search-domain.ps1, so step 2 reads users from on-prem AD (all AD attributes, business unit filter still applied) and steps 19-21 list on-prem AD users, groups and contacts. If the ActiveDirectory module is missing or AD can't be reached, Discovery falls back to cloud-only as before"
+      ]
+    },
     {
       "version": "2.9.288",
       "date": "2026-12-06",
