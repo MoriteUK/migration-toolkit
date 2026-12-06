@@ -1,7 +1,14 @@
 {
-  "version": "2.9.286",
-  "releaseDate": "2026-12-04",
+  "version": "2.9.287",
+  "releaseDate": "2026-12-06",
   "changelog": [
+    {
+      "version": "2.9.287",
+      "date": "2026-12-06",
+      "changes": [
+        "Discovery always collects group members: Distribution Group members and M365 Group members/owners are now included on every run from the UI (search-domain.ps1 is passed -IncludeMembers). The \"Member lookup skipped\" warning no longer appears"
+      ]
+    },
     {
       "version": "2.9.286",
       "date": "2026-12-04",

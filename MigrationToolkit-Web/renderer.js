@@ -490,7 +490,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       logSection.classList.remove('hidden');
       logOutput.textContent = `Starting discovery for: ${domainsToRun.join(', ')}\n`;
       if (vbuId) logOutput.textContent += `VBU ID: ${vbuId}\n`;
-      logOutput.textContent += `Options: SkipPP=${skipPP}\n`;
+      logOutput.textContent += `Options: SkipPP=${skipPP}, IncludeMembers=true\n`;
       logOutput.textContent += `Output: ${outputFolder}\n\n`;
 
       startDiscoveryBtn.disabled = true;
@@ -509,7 +509,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         let lastResult;
         for (const domain of domainsToRun) {
           if (domainsToRun.length > 1) logOutput.textContent += `\n=== ${domain} ===\n`;
-          const args = ['-Domain', domain, '-OutputPath', outputFolder];
+          // Group members (DLs + M365 Groups) are always collected from the UI - no option to skip.
+          const args = ['-Domain', domain, '-OutputPath', outputFolder, '-IncludeMembers'];
           if (vbuId) args.push('-BusinessUnitId', vbuId);
           if (skipPP) args.push('-SkipPowerPlatform');
           lastResult = await runStreamingScript('search-domain.ps1', args);
