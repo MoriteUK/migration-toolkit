@@ -96,6 +96,27 @@ if (-not (Test-Path $csvPath)) {
 }
 $rows = @(Import-Csv -Path $csvPath -Encoding UTF8 | Where-Object { $_.Alias })
 Log "Loaded $($rows.Count) group(s) from 03_DistributionGroups.csv"
+
+# ── Members: 03_DistributionGroups.csv's Members column, or 03b_DistributionGroup_Members.csv ──
+# The assessment engine writes a pipe-separated Members column on 03. search-domain.ps1 (the
+# Discovery screen) writes membership to a separate 03b file instead (GroupEmail/MemberEmail, or
+# GroupPrimarySmtpAddress/MemberAddress), with a '(no members)' row - blank MemberEmail - for
+# empty groups. Load 03b keyed by group address so either layout works.
+$membersByGroupEmail = $null
+$hasMembersColumn = $rows.Count -gt 0 -and $null -ne $rows[0].PSObject.Properties['Members']
+$membersCsvPath = Join-Path $discFolder '03b_DistributionGroup_Members.csv'
+if (-not $hasMembersColumn -and (Test-Path $membersCsvPath)) {
+    $membersByGroupEmail = @{}
+    foreach ($m in @(Import-Csv -Path $membersCsvPath -Encoding UTF8)) {
+        $gAddr = if ($m.PSObject.Properties['GroupPrimarySmtpAddress']) { "$($m.GroupPrimarySmtpAddress)" } else { "$($m.GroupEmail)" }
+        $mAddr = if ($m.PSObject.Properties['MemberAddress']) { "$($m.MemberAddress)" } else { "$($m.MemberEmail)" }
+        if (-not $gAddr) { continue }
+        $key = $gAddr.Trim().ToLowerInvariant()
+        if (-not $membersByGroupEmail.ContainsKey($key)) { $membersByGroupEmail[$key] = [System.Collections.Generic.List[string]]::new() }
+        if ($mAddr) { $membersByGroupEmail[$key].Add($mAddr.Trim()) }
+    }
+    Log "Loaded members for $($membersByGroupEmail.Count) group(s) from 03b_DistributionGroup_Members.csv"
+}
 if ($rows.Count -eq 0) {
     Log "Nothing to create."
     exit 0
@@ -297,12 +318,16 @@ foreach ($row in $rows) {
     # so a case/character mismatch between the CSV and the real object can't send
     # Add-DistributionGroupMember looking for an identity that doesn't exist.
     $dgIdentity = if ($dg) { $dg.Guid } else { $null }
-    if (-not $row.PSObject.Properties['Members']) {
-        Log "    No 'Members' column in this CSV - it was generated before Discovery captured DL membership. Re-run Discovery, then re-run this script (it's safe to re-run - existing groups/members are left alone)."
+    if ($row.PSObject.Properties['Members']) {
+        $members = @($row.Members -split '\|' | Where-Object { $_ })
+    } elseif ($null -ne $membersByGroupEmail) {
+        $gKey = "$($row.PrimarySmtpAddress)".Trim().ToLowerInvariant()
+        $members = if ($gKey -and $membersByGroupEmail.ContainsKey($gKey)) { @($membersByGroupEmail[$gKey]) } else { @() }
+    } else {
+        Log "    No 'Members' column and no 03b_DistributionGroup_Members.csv - this Discovery folder predates member capture. Re-run Discovery, then re-run this script (it's safe to re-run - existing groups/members are left alone)."
         $rowsWithNoMembersColumn++
         continue
     }
-    $members = @($row.Members -split '\|' | Where-Object { $_ })
     if ($members.Count -eq 0) {
         Log "    No members captured for this group in Discovery."
         continue
@@ -355,13 +380,13 @@ foreach ($row in $rows) {
 
 try { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue } catch {}
 
-$results | Export-Csv -Path $resultsCsv -NoTypeInformation -Encoding UTF8
+$results | Export-Csv -Path $resultsCsv -Encoding UTF8
 
 Log ''
 Log "=== Complete: groups created $created  |  already existed $existing  |  failed $failed ==="
 Log "=== Members: added $membersAdded  |  skipped (already present / unresolvable) $membersSkipped  |  failed $membersFailed ==="
 if ($rowsWithNoMembersColumn -gt 0) {
-    Log "=== WARNING: $rowsWithNoMembersColumn group(s) had no 'Members' column at all - this Discovery folder predates member capture. Re-run Discovery, then re-run this script. ==="
+    Log "=== WARNING: $rowsWithNoMembersColumn group(s) had no 'Members' column and no 03b_DistributionGroup_Members.csv - this Discovery folder predates member capture. Re-run Discovery, then re-run this script. ==="
 }
 Log "Results CSV : $resultsCsv"
 Log "Log         : $logFile"

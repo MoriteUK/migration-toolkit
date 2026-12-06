@@ -1,7 +1,15 @@
 {
-  "version": "2.9.291",
+  "version": "2.9.292",
   "releaseDate": "2026-12-06",
   "changelog": [
+    {
+      "version": "2.9.292",
+      "date": "2026-12-06",
+      "changes": [
+        "Create Target DLs reads group members from 03b_DistributionGroup_Members.csv, which is where Discovery (search-domain.ps1) writes them. It only looked for a Members column in 03_DistributionGroups.csv (the assessment engine's layout), so every group reported \"No 'Members' column\" and no members were added, even after Discovery collected them",
+        "Create Target DLs no longer prints the 'NoTypeInformation is obsolete' warning"
+      ]
+    },
     {
       "version": "2.9.291",
       "date": "2026-12-06",
