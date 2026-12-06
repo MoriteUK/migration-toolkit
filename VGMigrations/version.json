@@ -1,7 +1,14 @@
 {
-  "version": "2.9.290",
+  "version": "2.9.291",
   "releaseDate": "2026-12-06",
   "changelog": [
+    {
+      "version": "2.9.291",
+      "date": "2026-12-06",
+      "changes": [
+        "Settings: Save All just closes the Settings box again - the \"Settings saved successfully\" popup (back since the 3 Dec rewind) is gone. A failed save still shows an error"
+      ]
+    },
     {
       "version": "2.9.290",
       "date": "2026-12-06",

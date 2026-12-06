@@ -2520,7 +2520,7 @@ async function saveSettings() {
     const result = await window.electronAPI.saveConfig(config);
 
     if (result.success) {
-      alert('Settings saved successfully');
+      // No confirmation popup - closing the Settings box is the confirmation. Failures still alert.
       closeSettings();
 
       // Reload customer data in all views that cache it
