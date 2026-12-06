@@ -936,6 +936,11 @@ Ensure-Module -Name 'ExchangeOnlineManagement' | Out-Null
 # any newer version already on the machine.
 $GraphAuthPinnedVersion = '2.33.0'
 $GraphModuleOk = Ensure-Module -Name 'Microsoft.Graph.Authentication' -RequiredVersion $GraphAuthPinnedVersion -Optional
+# ForEach-Object -Parallel runspaces don't inherit imported modules: Invoke-MgGraphRequest there
+# auto-loads the NEWEST Graph module on the machine (or none, if it lives outside PSModulePath),
+# which fails with "Assembly with same name is already loaded" against the pinned one. Every
+# parallel Graph block imports this exact file instead - same assembly, same sign-in.
+$Script:MgAuthModulePath = (Get-Module Microsoft.Graph.Authentication | Select-Object -First 1).Path
 
 # All other optional per-section modules: auto-installed on first use further down (SPO,
 # Power Platform), same pattern as above. ActiveDirectory (-Hybrid only) is the one exception —
@@ -1485,6 +1490,17 @@ catch {
         # The Power Platform module ships its own copy of Microsoft.Identity.Client.dll which
         # conflicts with the version Microsoft.Graph already loaded into this session.
         # Workaround: spawn a clean child pwsh.exe process that has no Graph SDK in it.
+        # The child imports the module by name, so install it first if missing (CurrentUser scope,
+        # not imported here - it conflicts with Graph's MSAL in this session).
+        if (-not (Get-Module -ListAvailable -Name 'Microsoft.PowerApps.Administration.PowerShell')) {
+            try {
+                Write-Log "Module missing: Microsoft.PowerApps.Administration.PowerShell - installing from PSGallery (CurrentUser scope)..." -Level WARN
+                Install-Module -Name 'Microsoft.PowerApps.Administration.PowerShell' -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
+                Write-Log "Installed Microsoft.PowerApps.Administration.PowerShell." -Level SUCCESS
+            } catch {
+                Write-Log "Could not install Microsoft.PowerApps.Administration.PowerShell: $($_.Exception.Message.Split("`n")[0]) - tick Skip Power Platform, or install it manually." -Level WARN
+            }
+        }
         Write-Log "Launching Power Platform scan upfront in isolated child process..."
         Write-Log "An interactive sign-in window will appear. Sign in with a Power Platform admin account."
 
@@ -2691,6 +2707,7 @@ try {
             # Two Graph calls per group: resolve ID, then fetch root site.
             # ThrottleLimit 10 keeps within Graph's parallel ceiling.
             $resolved = $matchedM365 | ForEach-Object -ThrottleLimit 10 -Parallel {
+                if ($using:MgAuthModulePath) { Import-Module $using:MgAuthModulePath -ErrorAction SilentlyContinue }
                 $smtp = $_.PrimarySmtpAddress
                 if ([string]::IsNullOrWhiteSpace($smtp)) { return $null }
                 try {
@@ -3108,6 +3125,7 @@ try {
         $odStart = Get-Date
 
         $parallelResults = @($userMap.Values) | ForEach-Object -ThrottleLimit 15 -Parallel {
+            if ($using:MgAuthModulePath) { Import-Module $using:MgAuthModulePath -ErrorAction SilentlyContinue }
             $entry = $_
             $upn   = $entry.UPN
 
@@ -3136,8 +3154,8 @@ try {
                 $q = if ($p['quota']) { $p['quota'].Value } else { $null }
                 if ($q) {
                     $qp = $q.PSObject.Properties
-                    $u = [int64](if ($qp['used'])  { $qp['used'].Value  } else { 0 })
-                    $t = [int64](if ($qp['total']) { $qp['total'].Value } else { 0 })
+                    $u = [int64]$(if ($qp['used'])  { $qp['used'].Value  } else { 0 })
+                    $t = [int64]$(if ($qp['total']) { $qp['total'].Value } else { 0 })
                     $row.StorageUsedBytes = $u
                     $row.StorageUsedGB    = [math]::Round($u / 1GB, 2)
                     $row.StorageQuotaGB   = [math]::Round($t / 1GB, 2)
@@ -3182,6 +3200,10 @@ try {
                 'PermissionDenied'{ $stat403++  }
                 default           { if ($r.Status -ne 'NotChecked') { $statErr++ } }
             }
+        }
+        if ($statErr -gt 0) {
+            $firstOdErr = @($oneDriveResults | Where-Object { $_.Status -like 'Error:*' } | Select-Object -First 1)[0].Status
+            Write-Log "OneDrive lookup failed for $statErr user(s) - first: $firstOdErr" -Level WARN
         }
         Write-Log "OneDrives — ${statOk} OK | ${statNone} not provisioned | ${stat403} 403 | ${statErr} other error(s)"
 
@@ -4019,6 +4041,7 @@ try {
 
             try {
                 $userSet | ForEach-Object -ThrottleLimit 10 -TimeoutSeconds $licTimeoutSeconds -Parallel {
+                    if ($using:MgAuthModulePath) { Import-Module $using:MgAuthModulePath -ErrorAction SilentlyContinue }
                     $u   = $_
                     $bag = $using:resultsBag
                     if ([string]::IsNullOrWhiteSpace($u.UPN)) { return }
@@ -4134,6 +4157,10 @@ try {
                 @{Expression='SkuPartNumber'; Descending=$false})
             Export-SafeCsv -Path (Join-Path $DiscoveryFolder '22a_LicenseCounts.csv') -Data $countRowsSorted -Label 'License Counts'
 
+            if ($errorCount -gt 0) {
+                $firstErr = @($perUserResults | Where-Object { $_ -and $_.Error } | Select-Object -First 1)[0].Error
+                Write-Log "License lookup failed for $errorCount of $($perUserResults.Count) user(s) - first error: $firstErr" -Level WARN
+            }
             Write-Log ("Licenses — users with licenses: {0} | users without: {1} | distinct SKUs: {2} | lookup errors: {3}" -f $usersWithLicenses, $usersWithoutLicenses, $licenseCount.Count, $errorCount)
         }
     }

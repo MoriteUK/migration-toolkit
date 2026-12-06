@@ -1,7 +1,17 @@
 {
-  "version": "2.9.287",
+  "version": "2.9.288",
   "releaseDate": "2026-12-06",
   "changelog": [
+    {
+      "version": "2.9.288",
+      "date": "2026-12-06",
+      "changes": [
+        "Discovery OneDrives (step 10): sizes and item counts are filled in again. A PowerShell syntax slip made every provisioned OneDrive fail with \"The term 'if' is not recognized\", so 10_OneDrives.csv had a row per user but no data",
+        "Discovery User Licenses (step 22) and the parallel OneDrive / group-site lookups load the pinned Graph module (2.33.0) in each parallel worker. They had loaded the newest Graph module on the machine instead, which clashes with the pinned one, so every per-user licence lookup could fail and License Counts came out empty",
+        "Discovery now prints a warning with the first error when licence or OneDrive lookups fail, instead of failing silently",
+        "Power Platform: Discovery installs Microsoft.PowerApps.Administration.PowerShell (CurrentUser) if it is missing, instead of failing twice with \"no valid module file was found\""
+      ]
+    },
     {
       "version": "2.9.287",
       "date": "2026-12-06",
