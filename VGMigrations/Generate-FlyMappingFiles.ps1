@@ -9,8 +9,8 @@
 .DESCRIPTION
     Fills copies of the 7 official AvePoint Fly Templates (Exchange, User, M365 Groups, Teams,
     Teams Chat, OneDrive, SharePoint) from an assessment workbook's Migrate = Yes rows, and writes
-    them to <OutputFolder>\FLY\ as .xlsx plus a .csv copy for Import Mappings. Teams Chat uses
-    the same users as OneDrive. See Invoke-MappingFileGeneration for the full behaviour.
+    them to <OutputFolder>\FLY\ as .xlsx plus a .csv copy for Import Mappings. Teams Chat lists
+    the user mailboxes marked to migrate. See Invoke-MappingFileGeneration for the full behaviour.
 
 .EXAMPLE
     .\Generate-FlyMappingFiles.ps1 -WorkbookPath "C:\Discovery\Contoso-Assessment.xlsx" `

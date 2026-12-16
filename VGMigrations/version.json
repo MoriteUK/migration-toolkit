@@ -1,7 +1,14 @@
 {
-  "version": "2.9.295",
+  "version": "2.9.296",
   "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.296",
+      "date": "2026-12-16",
+      "changes": [
+        "Generate Mapping Files: the Teams Chat file now lists every user mailbox marked to migrate (by sign-in name) instead of copying the OneDrive users, so people without a OneDrive are included. Shared mailboxes are left out"
+      ]
+    },
     {
       "version": "2.9.295",
       "date": "2026-12-16",

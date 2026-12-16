@@ -192,8 +192,8 @@ function Write-FlyTemplateFile {
     Reads the source sheets with Import-Excel, keeps only rows flagged Migrate = Yes, rewrites
     each Source identity onto the destination domain/URL, and writes the exchange, user,
     m365groups, teams, teamschat, onedrive, and sharepoint mapping files into copies of their
-    official templates under <OutputFolder>\FLY\, each with a .csv copy. Teams Chat uses the
-    same users as OneDrive. Reads only the workbook - no live services are
+    official templates under <OutputFolder>\FLY\, each with a .csv copy. Teams Chat lists
+    the user mailboxes marked to migrate. Reads only the workbook - no live services are
     queried.
 .PARAMETER WorkbookPath
     Path to the assessment workbook. Prompted via file dialog when omitted.
@@ -357,9 +357,19 @@ function Invoke-MappingFileGeneration {
             }
         })
 
-    # --- Teams Chat - same users as the OneDrive file (same two columns) ---
-    # Not the AD Users sheet: some workbooks don't have one (it's named Users), which left this file out.
-    $teamsChatRows = $oneDriveRows
+    # --- Teams Chat - user mailboxes marked to migrate (not shared mailboxes) ---
+    # Not OneDrives: people without a OneDrive still have chats. Not the AD Users sheet: some
+    # workbooks don't have one (it's named Users). Chats belong to the sign-in name, so use the
+    # UPN, as the OneDrive file does; it can differ from the mailbox's email address.
+    $teamsChatRows = @($userMailboxes |
+        Where-Object { $_.PSObject.Properties['PrimarySmtpAddress'] -and $_.PrimarySmtpAddress -and (Test-MigrateFlag -Row $_) } |
+        ForEach-Object {
+            $upn = if ($_.PSObject.Properties['UserPrincipalName'] -and $_.UserPrincipalName) { $_.UserPrincipalName } else { $_.PrimarySmtpAddress }
+            [PSCustomObject]@{
+                'Source user'      = $upn
+                'Destination user' = Convert-EmailToDestination -Address $upn -DestinationDomain $destDomain
+            }
+        })
 
     # --- User (identity mapping) - in-scope AD users ---
     $userRows = @($adUsers |
