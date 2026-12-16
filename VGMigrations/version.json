@@ -1,7 +1,15 @@
 {
-  "version": "2.9.294",
+  "version": "2.9.295",
   "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.295",
+      "date": "2026-12-16",
+      "changes": [
+        "Brought back v2.9.256: Generate Mapping Files saves every mapping file as .csv as well as .xlsx (same name, same folder). Import Mappings uses the .csv",
+        "Generate Mapping Files always writes a Teams Chat mapping file when there is a OneDrive one, with the same users. It used the workbook's AD Users sheet before, so it was skipped for workbooks without a sheet of that name (e.g. Metafile's, where it is called Users)"
+      ]
+    },
     {
       "version": "2.9.294",
       "date": "2026-12-16",

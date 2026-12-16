@@ -105,8 +105,9 @@ function Test-MigrateFlag {
     Writing into a copy of the real template (rather than generating a fresh generic xlsx) keeps
     the template's column widths, conditional formatting, and any pre-seeded rows intact - notably
     the SharePoint template's default 'Site collection'/'Merge' rows, which this fills in place
-    rather than pushing below a duplicate header. Skips (and does not create) the file when there
-    are no source rows.
+    rather than pushing below a duplicate header. Also writes a .csv of the same rows next to the
+    xlsx (same base name) for Import-FlyMappings.ps1. Skips (and does not create) either file when
+    there are no source rows.
 #>
 function Write-FlyTemplateFile {
     param(
@@ -118,13 +119,21 @@ function Write-FlyTemplateFile {
 
     $count = if ($null -ne $Rows) { @($Rows).Count } else { 0 }
 
-    if (-not (Test-Path $TemplatePath)) {
-        Write-Host ($PREFIX_WARN + "$Label - template not found: $TemplatePath") -ForegroundColor Yellow
-        return
-    }
     if ($count -eq 0) {
         Write-Host ($PREFIX_WARN + "$Label - no source rows, file not written") -ForegroundColor Yellow
         Write-ProgressLine -Label $Label -Count 0
+        return
+    }
+
+    # CSV copy alongside the xlsx - Import Mappings (Import-FlyMappings.ps1) reads CSV only.
+    # Same column names as the template; UTF-8 with BOM so non-ASCII names survive the import.
+    $csvPath = [System.IO.Path]::ChangeExtension($OutputPath, '.csv')
+    @($Rows) | Export-Csv -Path $csvPath -NoTypeInformation -Encoding utf8BOM -UseQuotes AsNeeded
+    Write-Host ($PREFIX_OK + "$Label CSV: $csvPath") -ForegroundColor Green
+
+    if (-not (Test-Path $TemplatePath)) {
+        Write-Host ($PREFIX_WARN + "$Label - template not found, xlsx not written (CSV only): $TemplatePath") -ForegroundColor Yellow
+        Write-ProgressLine -Label $Label -Count $count
         return
     }
 
@@ -183,7 +192,8 @@ function Write-FlyTemplateFile {
     Reads the source sheets with Import-Excel, keeps only rows flagged Migrate = Yes, rewrites
     each Source identity onto the destination domain/URL, and writes the exchange, user,
     m365groups, teams, teamschat, onedrive, and sharepoint mapping files into copies of their
-    official templates under <OutputFolder>\FLY\. Reads only the workbook - no live services are
+    official templates under <OutputFolder>\FLY\, each with a .csv copy. Teams Chat uses the
+    same users as OneDrive. Reads only the workbook - no live services are
     queried.
 .PARAMETER WorkbookPath
     Path to the assessment workbook. Prompted via file dialog when omitted.
@@ -347,17 +357,11 @@ function Invoke-MappingFileGeneration {
             }
         })
 
-    # --- Teams Chat ---
-    $teamsChatRows = @($adUsers |
-        Where-Object { $_.PSObject.Properties['UserPrincipalName'] -and $_.UserPrincipalName -and (Test-MigrateFlag -Row $_) } |
-        ForEach-Object {
-            [PSCustomObject]@{
-                'Source user'      = $_.UserPrincipalName
-                'Destination user' = Convert-EmailToDestination -Address $_.UserPrincipalName -DestinationDomain $destDomain
-            }
-        })
+    # --- Teams Chat - same users as the OneDrive file (same two columns) ---
+    # Not the AD Users sheet: some workbooks don't have one (it's named Users), which left this file out.
+    $teamsChatRows = $oneDriveRows
 
-    # --- User (identity mapping) - same in-scope AD user set as Teams Chat ---
+    # --- User (identity mapping) - in-scope AD users ---
     $userRows = @($adUsers |
         Where-Object { $_.PSObject.Properties['UserPrincipalName'] -and $_.UserPrincipalName -and (Test-MigrateFlag -Row $_) } |
         ForEach-Object {
