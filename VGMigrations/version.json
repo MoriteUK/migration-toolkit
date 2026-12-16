@@ -1,7 +1,17 @@
 {
-  "version": "2.9.293",
+  "version": "2.9.294",
   "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.294",
+      "date": "2026-12-16",
+      "changes": [
+        "Brought back v2.9.254: Create Projects creates the Exchange, SharePoint, OneDrive, Teams and Groups connections again. AvePoint replaced 'Modern authentication' with 'Delegated app authentication' on the connection form, so every workload except Teams Chat failed with 'locator.waitFor: Timeout 5000ms exceeded'",
+        "Brought back v2.9.254: a project only uses a connection of its own workload type. When the right one was missing the toolkit used any connection for the customer (e.g. Teams Chat for Exchange), which FLY rejects with 'Source and destination platforms are not matched'",
+        "Re-running Create Projects after a partial failure creates only the connections FLY doesn't have yet, so it can't duplicate the ones that worked",
+        "The connection log lines now name the workload (e.g. 'CREATED  Exchange Online  OK')"
+      ]
+    },
     {
       "version": "2.9.293",
       "date": "2026-12-16",

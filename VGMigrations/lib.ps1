@@ -367,7 +367,8 @@ $script:WorkloadToAosLabel = @{
 function Invoke-FlyConnectorCreate {
     param(
         [string]$TenantName,    # customer prefix, e.g. "Fara"
-        [string]$TenantSearch   # domain prefix, e.g. "mbufara"
+        [string]$TenantSearch,  # domain prefix, e.g. "mbufara"
+        [string[]]$Workloads = @($script:WorkloadToAosLabel.Keys)  # only these are created
     )
 
     $connectorJs = Join-Path $PSScriptRoot 'fly-connector.js'
@@ -387,12 +388,15 @@ function Invoke-FlyConnectorCreate {
         throw "Node.js not found on PATH. Install Node.js 18+ from nodejs.org to enable automatic connection creation."
     }
 
-    Write-Host "`nCreating destination connections for '$TenantName' (all workloads)..." -ForegroundColor Cyan
+    Write-Host "`nCreating destination connections for '$TenantName' ($($Workloads -join ', '))..." -ForegroundColor Cyan
 
     # Build one task per workload
-    $tasks = $script:WorkloadToAosLabel.GetEnumerator() | ForEach-Object {
+    $taskLabels = @{}
+    $tasks = $script:WorkloadToAosLabel.GetEnumerator() | Where-Object { $_.Key -in $Workloads } | ForEach-Object {
+        $taskId = [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $taskLabels[$taskId] = $_.Value
         @{
-            id              = [guid]::NewGuid().ToString('N').Substring(0, 8)
+            id              = $taskId
             tenantName      = $TenantName
             tenantSearch    = $TenantSearch
             workloadLabel  = $_.Value
@@ -432,12 +436,12 @@ function Invoke-FlyConnectorCreate {
                 Write-Host "  [AOS] $($obj.message)" -ForegroundColor Gray
             } elseif ($obj.id -and $obj.status) {
                 $c = switch ($obj.status) { 'CREATED'{'Green'} 'SKIPPED'{'Yellow'} 'FAILED'{'Red'} default{'Gray'} }
-                Write-Host "  $($obj.status)  $($obj.message)" -ForegroundColor $c
+                Write-Host "  $($obj.status)  $($taskLabels[[string]$obj.id])  $($obj.message)" -ForegroundColor $c
                 switch ($obj.status) { 'CREATED'{$created++} 'FAILED'{$failed++} 'SKIPPED'{$skipped++} }
             }
         } catch { Write-Host "  $raw" -ForegroundColor Gray }
     }
-    $proc.WaitForExit(120000)
+    $null = $proc.WaitForExit(120000)   # returns a bool - unassigned it leaks into this function's result
 
     if ($failed -gt 0) {
         Write-Warning "$failed connection(s) failed to create. Check the connector logs for details."
@@ -527,40 +531,44 @@ function Find-FlyDestinationConnection {
 
     $connList = Get-ConnList
 
-    # Check if any connections exist for this customer prefix
-    $existing = $connList | Where-Object { $_.name -and $_.name.ToLower() -like "$prefixLower*" }
-
-    if (-not $existing -and $CustomerDomain) {
-        Write-Host "No connections found for '$prefix' — creating via AOS portal..." -ForegroundColor Yellow
-        $ok = Invoke-FlyConnectorCreate -TenantName $prefix -TenantSearch $CustomerDomain
-        if ($ok) {
-            Write-Host "Connections created — re-querying..." -ForegroundColor Cyan
-            Start-Sleep -Seconds 3   # brief pause for Fly to index new connections
-            $connList = Get-ConnList
-        }
+    # Does this customer already have a connection of THIS workload's type? (A connection of another
+    # type is no use: Fly rejects it with "Source and destination platforms are not matched".)
+    $existing = $connList | Where-Object {
+        $_.name -and $_.name.ToLower() -like "$prefixLower*" -and $_.connectionType -eq $expectedType
     }
 
-    # Best match: name starts with prefix AND correct workload type
+    if (-not $existing -and $CustomerDomain) {
+        # Ask only for the workloads this customer has no connection for. Fly's own list decides: the
+        # connector's "already exists" check reads the portal page and has been finding 0 connections,
+        # so without this a re-run would create duplicates of the ones that worked.
+        $missing = @($typeMap.Keys | Where-Object {
+            $t = $typeMap[$_]
+            -not ($connList | Where-Object { $_.name -and $_.name.ToLower() -like "$prefixLower*" -and $_.connectionType -eq $t })
+        })
+        Write-Host "No $Workload connection found for '$prefix' — creating missing connections via AOS portal..." -ForegroundColor Yellow
+        $null = Invoke-FlyConnectorCreate -TenantName $prefix -TenantSearch $CustomerDomain -Workloads $missing
+        # Re-query even after a partial failure: this workload's connection may be one that worked
+        Write-Host "Re-querying connections..." -ForegroundColor Cyan
+        Start-Sleep -Seconds 3   # brief pause for Fly to index new connections
+        $connList = Get-ConnList
+    }
+
+    # Name starts with the prefix AND the connection is this workload's type. No fallback to another
+    # type: e.g. a Teams Chat connection used for Exchange fails with "platforms are not matched".
     $conn = $connList | Where-Object {
         $_.name -and $_.name.ToLower() -like "$prefixLower*" -and $_.connectionType -eq $expectedType
     } | Select-Object -First 1
 
-    # Fallback: any connection whose name starts with the customer prefix
     if (-not $conn) {
-        $conn = $connList | Where-Object {
-            $_.name -and $_.name.ToLower() -like "$prefixLower*"
-        } | Select-Object -First 1
-    }
-
-    if (-not $conn) {
-        $available = ($connList | Where-Object { $_.name } |
+        $available = ($connList | Where-Object { $_.name -and $_.name.ToLower() -like "$prefixLower*" } |
                       Select-Object -ExpandProperty name | Sort-Object -Unique) -join "`n  "
+        if (-not $available) { $available = '(none)' }
         $hint = if ($CustomerDomain) {
-            "The connector ran but the connection may not have been created successfully. Check the connector logs."
+            "The connector ran but the $Workload connection was not created. Check the connector log (path above), fix the cause, then run again: existing connections are skipped."
         } else {
             "Add the customer domain in Settings → Customer, then retry."
         }
-        throw "No destination connection found for '$prefix' ($Workload).`n$hint`n`nAvailable connections:`n  $available"
+        throw "No $Workload destination connection found for '$prefix'.`n$hint`n`n'$prefix' connections in Fly:`n  $available"
     }
 
     Write-Host "Using connection: $($conn.name)" -ForegroundColor Green
