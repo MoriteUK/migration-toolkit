@@ -1,7 +1,14 @@
 {
-  "version": "2.9.297",
+  "version": "2.9.298",
   "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.298",
+      "date": "2026-12-16",
+      "changes": [
+        "Home is back to one domain at a time, as before the rewind: pick it from the dropdown to see each workload with Verify, Scan and Sync running / done / failed counts, plus items, never synced and last activity. Click a number to list those mappings. Verify, Scan, Full sync and Incremental sync start from here (choose the workloads first), with a Windows notification when a stage finishes."
+      ]
+    },
     {
       "version": "2.9.297",
       "date": "2026-12-16",

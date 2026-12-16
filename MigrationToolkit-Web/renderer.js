@@ -1148,14 +1148,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     originalSwitchView(viewName);
   };
 
-  // ── Home: where every domain is up to in FLY, and starting Verify / Scan / Sync ─────────────
-  const dashBody = document.getElementById('dashBody');
-  const DASH_WL = ['Exchange', 'OneDrive', 'SharePoint', 'Teams', 'TeamChat', 'Groups'];
-  const DASH_WL_LABEL = { Exchange: 'Exchange', OneDrive: 'OneDrive', SharePoint: 'SharePoint', Teams: 'Teams', TeamChat: 'Teams Chat', Groups: 'Groups' };
+  // ── Home: where the chosen domain is up to in FLY, and starting Verify / Scan / Sync ─────────
+  const DASH_WL = ['Exchange', 'SharePoint', 'Teams', 'OneDrive', 'Groups', 'TeamChat'];
+  const DASH_WL_LABEL = { Exchange: 'Exchange', OneDrive: 'OneDrive', SharePoint: 'SharePoint', Teams: 'Teams', TeamChat: 'Teams Chat', Groups: 'M365 Groups' };
   const DASH_STAGE = { Verify: 'Verify', PreScan: 'Scan', FullMigration: 'Full sync', IncrementalMigration: 'Incremental sync' };
-  const DASH_POLL_BUSY = 3 * 60 * 1000;    // something is running
-  const DASH_POLL_IDLE = 10 * 60 * 1000;
-  const dash = { domains: [], settings: [], checkedAt: 0, loading: false, error: '', filter: 'all', search: '', open: new Set(), starting: {}, messages: [], timer: null, portal: '' };
+  const DASH_POLL = 3 * 60 * 1000;
 
   const dEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dNum = n => Number(n || 0).toLocaleString();
@@ -1265,158 +1262,272 @@ document.addEventListener('DOMContentLoaded', async () => {
     return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
-  function dashCell(p) {
-    const s = dashStep(p);
-    if (s.step === 'none') return '<td class="dash-wl"><span class="dash-dim" title="No FLY project">–</span></td>';
-    if (s.step === 'empty') return '<td class="dash-wl"><span class="dash-dim" title="Project exists but has no mappings">empty</span></td>';
-    if (p.Error) return `<td class="dash-wl"><span class="dash-fail" title="${dEsc(p.Error)}">couldn't read</span></td>`;
-    const name = s.running ? { Sync: 'Syncing', Scan: 'Scanning', Verify: 'Verifying' }[s.running]
-      : s.bad ? { verify: 'Verify failed', scan: 'Scan failed', sync: 'Sync failed' }[s.step]
-      : { new: 'Not started', verify: 'Verified', scan: 'Scanned', sync: 'Synced' }[s.step];
-    const ok = Math.min(100, s.done / s.total * 100), bad = Math.min(100 - ok, s.failed / s.total * 100);
-    return `<td class="dash-wl" title="${dEsc(`${p.Name}: ${s.step === 'new' ? `${s.total} items` : `${s.done} of ${s.total} done, ${s.failed} failed`}`)}">
-      <div class="dash-step dash-c-${s.running ? 'running' : s.bad ? 'bad' : s.step}">${name}</div>
-      <div class="dash-bar"><i class="dash-b-${s.step}" style="width:${ok.toFixed(1)}%"></i><i class="dash-b-fail" style="width:${bad.toFixed(1)}%"></i></div>
-      <div class="dash-count">${s.step === 'new' ? dNum(s.total) : `${dNum(s.done)}/${dNum(s.total)}`}${s.failed ? ` <b class="dash-fail">${dNum(s.failed)} failed</b>` : ''}</div></td>`;
+  const jobsPanel = document.getElementById('jobsPanel');
+  const homeSelect = document.getElementById('dashboardDomainSelect');
+  const homeItems = { open: null };        // the mapping list on screen
+  const BOXES = ['Verify', 'Scan', 'Sync'];
+  const BOX_KINDS = [['Running', 'run', 'running'], ['Done', 'done', 'done'], ['Failed', 'fail', 'failed']];
+  const homeStore = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem(`home.${k}`)) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(`home.${k}`, JSON.stringify(v)); } catch {} }
+  };
+  const home = {
+    prefix: homeStore.get('customer', ''),
+    data: {},                              // customer key -> { domain, at }
+    loading: new Set(), error: {}, starting: {}, message: null,
+    jobs: homeStore.get('jobs', []),       // stages started from this page, all customers
+    customers: [], otherNames: [], portal: '', nextCheck: 0
+  };
+  const homeKey = p => p.trim().toLowerCase();
+  const homeTime = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const homeVisible = () => !document.getElementById('dashboardView').classList.contains('hidden');
+
+  // Dropdown: customers from Settings, then anything else that has projects in FLY
+  function fillHomeSelect() {
+    const opt = n => `<option value="${dEsc(n)}">${dEsc(n)}</option>`;
+    const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+    const mine = home.customers.map(c => (c.Prefix || '').trim()).filter(Boolean).sort(byName);
+    const known = new Set(mine.map(homeKey));
+    const others = home.otherNames.filter(n => !known.has(homeKey(n))).sort(byName);
+    if (home.prefix && !known.has(homeKey(home.prefix)) && !others.includes(home.prefix)) others.unshift(home.prefix);
+    homeSelect.innerHTML = '<option value="">Select domain...</option>' + mine.map(opt).join('') +
+      (others.length ? `<optgroup label="Other projects in FLY">${others.map(opt).join('')}</optgroup>` : '');
+    const match = [...homeSelect.options].find(o => homeKey(o.value) === homeKey(home.prefix));
+    homeSelect.value = match ? match.value : '';
   }
 
-  function dashDetail(d) {
-    const row = p => {
-      const c = x => `${x.Done ? `${dNum(x.Done)} done` : ''}${x.Running ? ` <b class="dash-c-running">${dNum(x.Running)} running</b>` : ''}${x.Failed ? ` <b class="dash-fail">${dNum(x.Failed)} failed</b>` : ''}${x.Stopped ? ` ${dNum(x.Stopped)} stopped` : ''}`.trim() || '<span class="dash-dim">–</span>';
-      const sync = [p.Synced && `${dNum(p.Synced)} clean`, p.Exceptions && `${dNum(p.Exceptions)} with exceptions`, p.Sync.Running && `<b class="dash-c-running">${dNum(p.Sync.Running)} running</b>`, p.Failed && `<b class="dash-fail">${dNum(p.Failed)} failed</b>`, p.Scheduled && `${dNum(p.Scheduled)} scheduled`].filter(Boolean).join(' · ') || '<span class="dash-dim">–</span>';
-      return `<tr><td>${dEsc(p.Name)}</td><td>${dNum(p.Total)}</td><td>${c(p.Verify)}</td><td>${c(p.Scan)}</td><td>${sync}</td><td>${dNum(p.NotSynced)}</td><td>${dashAgo(p.LastUpdate)}</td>
-        <td><button type="button" class="dash-link" data-fly="${dEsc(p.Id)}">Open in FLY ↗</button></td></tr>`;
-    };
-    const items = [...DASH_WL.map(w => d.wl[w]).filter(Boolean), ...d.other];
-    if (!items.length) return '<p class="dash-dim">No FLY projects yet. Use Avepoint Steps › Migrate › Create Projects.</p>';
-    return `<table class="dash-detail"><thead><tr><th>Project</th><th>Items</th><th>Verify</th><th>Scan</th><th>Sync</th><th>Never synced</th><th>Last activity</th><th></th></tr></thead><tbody>${items.map(row).join('')}</tbody></table>
-      <p class="dash-dim">FLY only keeps each item's latest stage, so Verify and Scan counts disappear once the item has synced.</p>`;
+  async function loadHomeCustomers() {
+    const cfg = await window.electronAPI.getConfig();
+    home.customers = cfg?.config?.Customers || [];
+    home.portal = cfg?.config?.PortalUrl || '';
+    fillHomeSelect();
   }
 
-  const dashCanStart = d => DASH_WL.some(w => d.wl[w]?.canStart && d.wl[w].Total);
+  // Read one customer from FLY (a few seconds). Returns its domain object, or null if it failed
+  async function fetchHome(prefix) {
+    const key = homeKey(prefix);
+    if (!key || home.loading.has(key)) return null;
+    home.loading.add(key); renderHome();
+    try {
+      const r = await window.electronAPI.getFlyOverview(prefix);
+      if (!r.success) throw new Error(r.error || 'unknown error');
+      const domain = dashBuild(r.data.Projects || [], [{ Prefix: prefix }]).find(d => d.key === key);
+      home.data[key] = { domain, at: Date.now() };
+      delete home.error[key];
+      // Customer names behind every project in FLY, so projects missing from Settings can be picked too
+      home.otherNames = dashBuild((r.data.AllNames || []).map(Name => ({ Name, Total: 0, LastUpdate: '' })), [])
+        .map(d => d.name);
+      fillHomeSelect();
+      checkHomeJobs(key, domain);
+      return domain;
+    } catch (e) { home.error[key] = e.message || String(e); return null; }
+    finally { home.loading.delete(key); renderHome(); }
+  }
 
-  function renderDash() {
-    if (!dashBody) return;
-    const count = s => dash.domains.filter(d => d.state === s).length;
-    const chips = [['all', 'All', dash.domains.length], ['running', 'Running', count('running')], ['progress', 'In progress', count('progress')],
-                   ['synced', 'Synced', count('synced')], ['setup', 'Not set up', count('setup')], ['failed', 'With failures', dash.domains.filter(d => d.failed).length]];
-    document.getElementById('dashFilters').innerHTML = chips.map(([k, l, n]) =>
-      `<button type="button" class="dash-chip" data-filter="${k}" aria-pressed="${dash.filter === k}">${l} <b>${n}</b></button>`).join('');
-    const status = document.getElementById('dashStatus');
-    status.classList.toggle('dash-fail', !!dash.error);
-    status.textContent = dash.error ? `Couldn't update from FLY: ${dash.error}${dash.checkedAt ? ` (showing ${new Date(dash.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}`
-      : dash.loading ? (dash.checkedAt ? 'Updating from FLY…' : 'Reading every project from FLY, about 20 seconds…')
-      : dash.checkedAt ? `Checked ${new Date(dash.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
-    document.getElementById('dashboardRefreshBtn').disabled = dash.loading;
-    document.getElementById('dashMessages').innerHTML = dash.messages.map((m, i) =>
-      `<div class="dash-msg ${m.ok ? '' : 'dash-msg-bad'}"><span>${dEsc(m.text)}</span><button type="button" class="dash-link" data-dismiss="${i}">Dismiss</button></div>`).join('');
-
-    const q = dash.search.trim().toLowerCase();
-    const rows = dash.domains.filter(d => (dash.filter === 'all' || (dash.filter === 'failed' ? d.failed : d.state === dash.filter)) &&
-      (!q || d.name.toLowerCase().includes(q) || (d.domain || '').toLowerCase().includes(q)));
-    if (!rows.length) {
-      dashBody.innerHTML = `<tr><td colspan="11" class="dash-empty">${dash.checkedAt ? 'No domains match.' : dash.error ? 'Nothing to show yet. Fix the problem above, then click Refresh.' : 'Loading…'}</td></tr>`;
-      return;
+  // ---- Stages started from this page: finished when nothing is left queued or running in FLY ----
+  function checkHomeJobs(key, domain) {
+    for (const j of home.jobs) {
+      if (j.state !== 'running' || homeKey(j.prefix) !== key) continue;
+      const box = j.stage === 'Verify' ? 'Verify' : j.stage === 'PreScan' ? 'Scan' : 'Sync';
+      const c = { Running: 0, Done: 0, Failed: 0 };
+      for (const w of j.workloads) for (const k of Object.keys(c)) c[k] += domain.wl[w]?.[box]?.[k] || 0;
+      if (j.workloads.some(w => !domain.wl[w] || domain.wl[w].Error)) continue;
+      j.counts = c;
+      // FLY needs a moment to queue the items, so don't call it finished in the first 2 minutes
+      if (c.Running || Date.now() - j.startedAt < 2 * 60 * 1000) continue;
+      j.state = 'finished'; j.finishedAt = Date.now();
+      try {
+        const n = new Notification(`${j.prefix}: ${DASH_STAGE[j.stage]} finished`, { body: `${c.Done} done, ${c.Failed} failed` });
+        n.onclick = () => { window.focus(); switchView('dashboard'); pickHome(j.prefix); };
+      } catch {}
     }
-    dashBody.innerHTML = rows.map(d => {
-      const open = dash.open.has(d.key), starting = dash.starting[d.key];
-      const can = dashCanStart(d);
-      const why = can ? '' : `title="${d.state === 'setup' ? 'Import mappings first (Avepoint Steps › Migrate)' : 'These projects were named by hand, so the toolkit can\'t start them. Use FLY.'}"`;
-      const btn = (a, l) => `<button type="button" class="dash-act" data-act="${a}" data-key="${dEsc(d.key)}" ${can && !starting ? '' : 'disabled'} ${why}>${l}</button>`;
-      return `<tr class="dash-row">
-        <td><button type="button" class="dash-name" data-toggle="${dEsc(d.key)}" aria-expanded="${open}"><span class="dash-arrow">${open ? '▾' : '▸'}</span><span>${dEsc(d.name)}</span></button></td>
-        <td><span class="dash-pill dash-p-${starting ? 'running' : d.tone}">${starting ? `Starting ${dEsc(starting)}…` : dEsc(d.label)}</span>${d.note && !starting ? `<div class="dash-note">${dEsc(d.note)}</div>` : ''}</td>
-        <td class="dash-acts">${btn('Verify', 'Verify')}${btn('PreScan', 'Scan')}${btn('Sync', 'Sync')}</td>
-        ${DASH_WL.map(w => dashCell(d.wl[w])).join('')}
-        <td class="dash-num">${d.failed ? `<b class="dash-fail">${dNum(d.failed)}</b>` : '<span class="dash-dim">0</span>'}</td>
-        <td class="dash-last">${dashAgo(d.last)}</td>
-        </tr>
-        ${open ? `<tr class="dash-open"><td colspan="11">${dashDetail(d)}</td></tr>` : ''}`;
+    homeStore.set('jobs', home.jobs);
+  }
+
+  // Every 3 minutes: the chosen domain (while Home is open) and any domain with a stage running
+  async function homeTick() {
+    const want = new Map();
+    for (const j of home.jobs) if (j.state === 'running') want.set(homeKey(j.prefix), j.prefix);
+    if (home.prefix && homeVisible()) want.set(homeKey(home.prefix), home.prefix);
+    home.nextCheck = Date.now() + DASH_POLL;
+    for (const p of want.values()) await fetchHome(p);
+    renderHome();
+  }
+
+  // ---- Table: one row per workload, Verify / Scan / Sync x running / done / failed ----
+  const boxCells = (get, where) => BOXES.map(b => BOX_KINDS.map(([k, cls], i) => {
+    const v = get(b, k);
+    return `<td class="${i ? '' : 'g'}${v ? ` n-${cls}` : ''}">${v ? `<button type="button" data-list="${where}|${b}|${k}" title="Show these ${v} mappings">${dNum(v)}</button>` : '0'}</td>`;
+  }).join('')).join('');
+
+  function homeRow(label, p) {
+    if (!p) return `<tr class="noproj"><td class="wl">${label}</td><td colspan="14">no project</td></tr>`;
+    if (p.Error) return `<tr><td class="wl">${label}</td><td colspan="14" class="n-fail">Couldn't read this project: ${dEsc(p.Error)}</td></tr>`;
+    if (!p.Total) return `<tr class="noproj"><td class="wl">${label}</td><td colspan="14">project has no mappings yet</td></tr>`;
+    const s = dashStep(p);
+    const upTo = s.running ? { Sync: 'Syncing', Scan: 'Scanning', Verify: 'Verifying' }[s.running]
+      : s.bad ? { verify: 'Verify failed', scan: 'Scan failed', sync: 'Sync failed' }[s.step]
+      : s.step === 'sync' && p.NotSynced ? 'Part synced'
+      : { new: 'Not started', verify: 'Verified', scan: 'Scanned', sync: 'Synced' }[s.step];
+    return `<tr><td class="wl">${label}</td>
+      <td class="up"><span class="dash-pill dash-p-${s.running ? 'running' : s.bad ? 'bad' : s.step}">${upTo}</span></td>
+      <td class="n-done"><button type="button" data-list="${p.Id}||" title="Show every mapping">${dNum(p.Total)}</button></td>
+      ${boxCells((b, k) => p[b][k], p.Id)}
+      <td class="g n-done">${dNum(p.NotSynced)}</td><td class="last">${dashAgo(p.LastUpdate)}</td>
+      <td><button type="button" class="jobs-link" data-fly="${dEsc(p.Id)}">Open in FLY ↗</button></td></tr>`;
+  }
+
+  function renderHome() {
+    if (!jobsPanel) return;
+    const key = homeKey(home.prefix), got = home.data[key], d = got?.domain, loading = home.loading.has(key);
+    const $ = id => document.getElementById(id);
+    $('jobsTitle').textContent = home.prefix || 'Select a domain above';
+    $('jobsUpTo').innerHTML = !d ? '' : `<span class="dash-pill dash-p-${d.tone}">${dEsc(d.label)}</span>${d.note ? ` <span class="jobs-checked">${dEsc(d.note)}</span>` : ''}`;
+    $('jobsCheckedAt').textContent = loading ? 'Checking FLY…' : got ? `Checked ${homeTime(got.at)}${home.nextCheck ? ` · next ${homeTime(home.nextCheck)}` : ''}` : '';
+    $('jobsError').textContent = home.error[key] ? `Last check failed: ${home.error[key]}` : '';
+    $('dashboardRefreshBtn').disabled = loading || !home.prefix;
+    $('jobsStageMsg').innerHTML = !home.message ? '' : `<div class="dash-msg ${home.message.ok ? '' : 'dash-msg-bad'}"><span>${dEsc(home.message.text)}</span><button type="button" class="jobs-link" data-dismissmsg="1">Dismiss</button></div>`;
+    const can = d && DASH_WL.some(w => d.wl[w]?.canStart && d.wl[w].Total);
+    for (const b of document.querySelectorAll('.jobs-stage-btn')) {
+      b.disabled = !can || !!home.starting[key];
+      b.title = !d || can ? '' : d.state === 'setup' ? 'Import mappings first (Avepoint Steps › Migrate)' : "These projects were named by hand, so the toolkit can't start them. Use FLY.";
+    }
+
+    const all = d ? [...DASH_WL.map(w => d.wl[w]).filter(Boolean), ...d.other] : [];
+    const sum = f => all.reduce((n, p) => n + (p.Error ? 0 : f(p)), 0);
+    $('jobsTableBody').innerHTML = !home.prefix ? '<tr class="noproj"><td class="wl" colspan="15">Pick a domain above to see where it is up to in FLY.</td></tr>'
+      : !d ? `<tr class="noproj"><td class="wl" colspan="15">${loading ? 'Reading from FLY…' : 'Nothing to show yet. Click Refresh.'}</td></tr>`
+      : DASH_WL.map(w => homeRow(DASH_WL_LABEL[w], d.wl[w])).join('') + d.other.map(p => homeRow(dEsc(p.Name), p)).join('');
+    $('jobsTableFoot').innerHTML = !sum(p => p.Total) ? '' : `<tr><td class="wl">Total</td><td></td>
+      <td class="n-done"><button type="button" data-list="*||" title="Show every mapping">${dNum(sum(p => p.Total))}</button></td>
+      ${boxCells((b, k) => sum(p => p[b][k]), '*')}<td class="g n-done">${dNum(sum(p => p.NotSynced))}</td><td class="last">${dashAgo(d.last)}</td><td></td></tr>`;
+
+    // Stages started from here, for every domain, the chosen one first
+    const jobs = home.jobs.slice().sort((a, b) => (homeKey(b.prefix) === key) - (homeKey(a.prefix) === key) || b.startedAt - a.startedAt);
+    $('jobsTracked').classList.toggle('hidden', !jobs.length);
+    $('jobsList').innerHTML = jobs.map(j => {
+      const c = j.counts;
+      const st = j.state === 'running' ? ['running', c ? `running, ${dNum(c.Running)} left` : 'running']
+        : [c.Failed ? 'bad' : 'ok', `finished ${homeTime(j.finishedAt)}, ${dNum(c.Done)} done${c.Failed ? `, ${dNum(c.Failed)} failed` : ''}`];
+      return `<div class="jobs-row"><button type="button" class="jobs-link who" data-pick="${dEsc(j.prefix)}">${dEsc(j.prefix)}</button><span class="stage">${DASH_STAGE[j.stage]}</span>
+        <span class="what">${j.workloads.map(w => DASH_WL_LABEL[w]).join(', ')} · started ${dashAgo(new Date(j.startedAt).toISOString())}</span>
+        <span class="state ${st[0]}">${st[1]}</span><button type="button" class="x" data-dropjob="${dEsc(j.id)}" title="Remove from list" aria-label="Remove from list">✕</button></div>`;
     }).join('');
   }
 
-  async function refreshDashboard() {
-    if (!dashBody || dash.loading) return;
-    dash.loading = true; renderDash();
-    try {
-      const cfg = await window.electronAPI.getConfig();
-      dash.settings = cfg?.config?.Customers || [];
-      dash.portal = cfg?.config?.PortalUrl || '';
-      const r = await window.electronAPI.getFlyOverview();
-      if (!r.success) throw new Error(r.error || 'unknown error');
-      dash.domains = dashBuild(r.data.Projects || [], dash.settings);
-      dash.checkedAt = Date.now(); dash.error = '';
-    } catch (e) { dash.error = e.message || String(e); }
-    finally { dash.loading = false; renderDash(); scheduleDash(); }
+  // ---- Click a number: the mappings behind it (already loaded with the counts) ----
+  const listDlg = document.getElementById('jobsDetailOverlay');
+  function showHomeList(where, box, kind) {
+    const d = home.data[homeKey(home.prefix)]?.domain;
+    if (!d) return;
+    const projects = [...DASH_WL.map(w => d.wl[w]).filter(Boolean), ...d.other].filter(p => where === '*' || p.Id === where);
+    const rows = projects.flatMap(p => (p.Items || []).filter(i => !box || (i.Box === box && i.Kind === kind))
+      .map(i => ({ ...i, wl: DASH_WL_LABEL[p.wl] || p.Name })));
+    homeItems.open = { rows, many: projects.length > 1 };
+    const kindName = BOX_KINDS.find(k => k[0] === kind)?.[2];
+    document.getElementById('jobsDetailTitle').textContent = [home.prefix, projects.length > 1 ? 'All workloads' : DASH_WL_LABEL[projects[0].wl] || projects[0].Name, box ? `${box} ${kindName}` : 'All mappings'].join(' · ');
+    document.getElementById('jobsDetailOpen').innerHTML = projects.length > 1 ? '' : `<button type="button" class="btn btn-primary btn-xs" data-fly="${dEsc(projects[0].Id)}">↗ Open in FLY</button>`;
+    document.getElementById('jobsDetailSearch').value = '';
+    listDlg.classList.remove('hidden');
+    drawHomeList();
+  }
+  const homeListRows = () => {
+    const q = document.getElementById('jobsDetailSearch').value.trim().toLowerCase();
+    return homeItems.open.rows.filter(i => !q || `${i.Source} ${i.Destination} ${i.Status}`.toLowerCase().includes(q));
+  };
+  function drawHomeList() {
+    const rows = homeListRows(), many = homeItems.open.many;
+    document.getElementById('jobsDetailCount').textContent = `${dNum(rows.length)} mapping${rows.length === 1 ? '' : 's'}`;
+    document.getElementById('jobsDetailBody').innerHTML = !rows.length ? '<div class="jobs-detail-note">Nothing matches.</div>' : `<table>
+      <thead><tr>${many ? '<th>Workload</th>' : ''}<th>Source</th><th>Destination</th><th>Status</th><th>Last update</th><th>Error items</th></tr></thead>
+      <tbody>${rows.map(i => `<tr>${many ? `<td class="dim">${dEsc(i.wl)}</td>` : ''}<td>${dEsc(i.Source)}</td><td>${dEsc(i.Destination)}</td>
+        <td class="${i.Kind === 'Failed' ? 'st-Failed' : ''}">${dEsc(i.Box ? `${i.Box}: ${i.Status}` : i.Status)}</td>
+        <td class="dim">${i.Updated ? dEsc(new Date(i.Updated).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</td>
+        <td class="dim">${i.Errors || ''}</td></tr>`).join('')}</tbody></table>`;
   }
 
-  const dashVisible = () => !document.getElementById('dashboardView').classList.contains('hidden');
-  function scheduleDash(ms) {
-    clearTimeout(dash.timer);
-    const busy = dash.domains.some(d => d.state === 'running');
-    dash.timer = setTimeout(() => dashVisible() ? refreshDashboard() : scheduleDash(), ms || (busy ? DASH_POLL_BUSY : DASH_POLL_IDLE));
-  }
-  // Called by switchView when Home is opened
-  window._homeShown = () => { if (Date.now() - dash.checkedAt > 2 * 60 * 1000) refreshDashboard(); };
-
-  // Verify / Scan / Sync: pick the workloads, then start in the background
+  // ---- Start a stage: choose the workloads first ----
   const dashDlg = document.getElementById('dashStageDialog');
   let dashPick = null;
-  function openStageDialog(d, act) {
-    const items = DASH_WL.filter(w => d.wl[w]).map(w => {
-      const p = d.wl[w], s = dashStep(p);
-      const why = !p.Total ? 'no mappings' : !p.canStart ? `named "${p.Name}" in FLY, start it there` : act === 'PreScan' && w === 'TeamChat' ? 'FLY has no scan for Teams Chat' : s.running ? 'already running' : '';
-      const now = { new: 'not started', verify: 'verified', scan: 'scanned', sync: 'synced' }[s.step];
-      return { w, why, text: why || `${dNum(p.Total)} items, ${s.step === 'new' ? now : `${dNum(s.done)} ${now}`}${s.failed ? `, ${dNum(s.failed)} failed` : ''}`, step: s.step };
-    });
-    dashPick = { d, act };
-    document.getElementById('dashStageTitle').textContent = `${act === 'PreScan' ? 'Scan' : act} ${d.name}`;
-    const syncedBefore = items.filter(i => !i.why).every(i => i.step === 'sync');
-    const radio = (v, t, h, on) => `<label class="dash-opt"><input type="radio" name="dashMode" value="${v}" ${on ? 'checked' : ''}><span><b>${t}</b><br>${h}</span></label>`;
-    document.getElementById('dashStageBody').innerHTML =
-      `<p>${{ Verify: 'Checks FLY can reach every source and destination. No data is moved.', PreScan: 'Scans the source for size and problems. No data is moved.', Sync: 'Copies data to the destination tenant.' }[act]}</p>` +
-      (act === 'Sync' ? radio('FullMigration', 'Full', 'Copies everything. Use it for the first sync.', !syncedBefore) + radio('IncrementalMigration', 'Incremental', 'Copies what has changed since the last sync.', syncedBefore) : '') +
-      '<h4>Workloads</h4>' + items.map(i =>
-        `<label class="dash-opt ${i.why ? 'dash-off' : ''}"><input type="checkbox" value="${i.w}" ${i.why ? 'disabled' : 'checked'}><span><b>${DASH_WL_LABEL[i.w]}</b> – ${dEsc(i.text)}</span></label>`).join('');
+  const pickedWorkloads = () => [...dashDlg.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
+  function openStageDialog(stage) {
+    const d = home.data[homeKey(home.prefix)]?.domain;
+    if (!d) return;
+    dashPick = { d, stage, prefix: home.prefix };
+    document.getElementById('dashStageTitle').textContent = `${DASH_STAGE[stage]}: ${d.name}`;
+    document.getElementById('dashStageBody').innerHTML = `<p>${{
+      Verify: 'Checks FLY can reach every source and destination. No data is moved.',
+      PreScan: 'Scans the source for size and problems. No data is moved.',
+      FullMigration: 'Copies everything to the destination tenant. Use it for the first sync.',
+      IncrementalMigration: 'Copies what has changed since the last sync to the destination tenant.' }[stage]}</p><h4>Workloads</h4>` +
+      DASH_WL.filter(w => d.wl[w]).map(w => {
+        const p = d.wl[w], s = dashStep(p);
+        const why = p.Error ? "couldn't be read from FLY" : !p.Total ? 'no mappings' : !p.canStart ? `named "${p.Name}" in FLY, start it there`
+          : stage === 'PreScan' && w === 'TeamChat' ? 'FLY has no scan for Teams Chat' : s.running ? 'already running' : '';
+        const text = why || `${dNum(p.Total)} items, ${s.step === 'new' ? 'not started' : `${dNum(s.done)} ${{ verify: 'verified', scan: 'scanned', sync: 'synced' }[s.step]}`}${s.failed ? `, ${dNum(s.failed)} failed` : ''}`;
+        return `<label class="dash-opt ${why ? 'dash-off' : ''}"><input type="checkbox" value="${w}" ${why ? 'disabled' : 'checked'}><span><b>${DASH_WL_LABEL[w]}</b> – ${dEsc(text)}</span></label>`;
+      }).join('');
     dashDlg.classList.remove('hidden');
     syncStageButton();
   }
-  const pickedWorkloads = () => [...dashDlg.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
   function syncStageButton() {
     const btn = document.getElementById('dashStageStart'), n = pickedWorkloads().length;
-    const stage = dashPick.act === 'Sync' ? dashDlg.querySelector('input[name=dashMode]:checked').value : dashPick.act;
     btn.disabled = !n;
-    btn.textContent = `Start ${DASH_STAGE[stage].toLowerCase()}${n ? ` on ${n} workload${n > 1 ? 's' : ''}` : ''}`;
-    return stage;
+    btn.textContent = `Start ${DASH_STAGE[dashPick.stage].toLowerCase()}${n ? ` on ${n} workload${n > 1 ? 's' : ''}` : ''}`;
   }
   async function startFromDialog() {
-    const { d } = dashPick, stage = syncStageButton(), workloads = pickedWorkloads();
+    const { d, stage, prefix: shown } = dashPick, workloads = pickedWorkloads(), name = DASH_STAGE[stage];
     if (!workloads.length) return;
     dashDlg.classList.add('hidden');
-    dash.starting[d.key] = DASH_STAGE[stage].toLowerCase(); renderDash();
+    home.starting[d.key] = true;
+    home.message = { ok: true, text: `Starting ${name.toLowerCase()} for ${shown}. This takes about a minute and you can pick another domain meanwhile.` };
+    renderHome();
     // The project's own spelling of the customer name, in case Settings differs in case
     const prefix = d.wl[workloads[0]].Name.split(' - ')[0];
     let r;
     try { r = await window.electronAPI.startStage({ prefix, stage, workloads }); }
-    catch (e) { r = { success: false, started: [], notes: [e.message] }; }
-    delete dash.starting[d.key];
+    catch (e) { r = { started: [], notes: [e.message] }; }
+    delete home.starting[d.key];
     const started = r.started || [], missed = workloads.filter(w => !started.includes(w));
     const names = l => l.map(w => DASH_WL_LABEL[w]).join(', ');
-    dash.messages.unshift({ ok: !missed.length, text: `${d.name}: ` +
-      (started.length ? `${DASH_STAGE[stage]} started for ${names(started)}.` : `${DASH_STAGE[stage]} was not started.`) +
-      (missed.length ? `${started.length ? ` Not started: ${names(missed)}.` : ''} ${(r.notes || []).join(' ') || 'See Logs for details.'}` : '') });
-    dash.messages = dash.messages.slice(0, 6);
-    renderDash();
-    if (started.length) scheduleDash(20 * 1000);   // give FLY a moment to queue the items
+    home.message = { ok: !missed.length, text: `${shown}: ` +
+      (started.length ? `${name} started for ${names(started)}.` : `${name} was not started.`) +
+      (missed.length ? `${started.length ? ` Not started: ${names(missed)}.` : ''} ${(r.notes || []).join(' ') || 'See Logs for details.'}` : '') };
+    if (started.length) {
+      const box = s => s === 'FullMigration' || s === 'IncrementalMigration' ? 'Sync' : s;
+      home.jobs = home.jobs.filter(j => !(homeKey(j.prefix) === homeKey(shown) && box(j.stage) === box(stage) && j.workloads.every(w => started.includes(w))));
+      home.jobs.push({ id: `${Date.now()}`, prefix: shown, stage, workloads: started, startedAt: Date.now(), state: 'running', counts: null });
+      homeStore.set('jobs', home.jobs);
+      setTimeout(() => fetchHome(shown), 20 * 1000);   // give FLY a moment to queue the items
+    }
+    renderHome();
   }
+
+  // ---- Choosing a domain. Home and the Migrate screen follow each other ----
+  const migrateSelect = document.getElementById('psCustomerPrefix');
+  function pickHome(prefix) {
+    home.prefix = prefix; homeStore.set('customer', prefix);
+    fillHomeSelect();
+    if (migrateSelect && [...migrateSelect.options].some(o => o.value === prefix)) migrateSelect.value = prefix;
+    renderHome();
+    if (prefix && Date.now() - (home.data[homeKey(prefix)]?.at || 0) > 60 * 1000) fetchHome(prefix);
+  }
+  homeSelect?.addEventListener('change', () => pickHome(homeSelect.value));
+  migrateSelect?.addEventListener('change', () => { if (migrateSelect.value) pickHome(migrateSelect.value); });
 
   dashDlg?.addEventListener('change', syncStageButton);
   dashDlg?.addEventListener('click', e => { if (e.target === dashDlg) dashDlg.classList.add('hidden'); });
   document.getElementById('dashStageCancel')?.addEventListener('click', () => dashDlg.classList.add('hidden'));
   document.getElementById('dashStageStart')?.addEventListener('click', startFromDialog);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') dashDlg?.classList.add('hidden'); });
-  document.getElementById('dashSearch')?.addEventListener('input', e => { dash.search = e.target.value; renderDash(); });
-  document.getElementById('dashboardRefreshBtn')?.addEventListener('click', refreshDashboard);
+  document.getElementById('jobsDetailClose')?.addEventListener('click', () => listDlg.classList.add('hidden'));
+  document.getElementById('jobsDetailSearch')?.addEventListener('input', drawHomeList);
+  document.getElementById('jobsDetailCopy')?.addEventListener('click', async e => {
+    try { await navigator.clipboard.writeText(homeListRows().map(i => i.Source).join('\n')); e.target.textContent = 'copied'; }
+    catch { e.target.textContent = 'copy failed'; }
+    setTimeout(() => { e.target.textContent = 'copy list'; }, 1500);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { dashDlg?.classList.add('hidden'); listDlg?.classList.add('hidden'); } });
+  document.getElementById('dashboardRefreshBtn')?.addEventListener('click', () => fetchHome(home.prefix));
   document.getElementById('openMonitorBtn')?.addEventListener('click', () => switchView('avepoint-monitor'));
   document.getElementById('openAvepointBtn')?.addEventListener('click', async () => {
     const config = await window.electronAPI.getConfig();
@@ -1424,20 +1535,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     else alert('Portal URL not configured. Please set it in Settings > Config tab.');
   });
   document.getElementById('dashboardView')?.addEventListener('click', e => {
+    if (e.target === listDlg) return listDlg.classList.add('hidden');
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.filter) { dash.filter = b.dataset.filter; renderDash(); }
-    else if (b.dataset.toggle) { const k = b.dataset.toggle; dash.open.has(k) ? dash.open.delete(k) : dash.open.add(k); renderDash(); }
-    else if (b.dataset.dismiss) { dash.messages.splice(Number(b.dataset.dismiss), 1); renderDash(); }
-    else if (b.dataset.act) { const d = dash.domains.find(x => x.key === b.dataset.key); if (d) openStageDialog(d, b.dataset.act); }
+    if (b.dataset.list) showHomeList(...b.dataset.list.split('|'));
+    else if (b.dataset.stage) openStageDialog(b.dataset.stage);
+    else if (b.dataset.pick) pickHome(b.dataset.pick);
+    else if (b.dataset.dismissmsg) { home.message = null; renderHome(); }
+    else if (b.dataset.dropjob || b.id === 'jobsClearBtn') {
+      home.jobs = home.jobs.filter(j => b.dataset.dropjob ? j.id !== b.dataset.dropjob : j.state === 'running');
+      homeStore.set('jobs', home.jobs); renderHome();
+    }
     else if (b.dataset.fly) {
       let origin = 'https://fly.avepointonlineservices.com';
-      try { origin = new URL(dash.portal).origin; } catch {}
+      try { origin = new URL(home.portal).origin; } catch {}
       window.electronAPI.openExternal(`${origin}/#/project/${b.dataset.fly}/mappings`);
     }
   });
-  window._homeRefresh = refreshDashboard;   // after Settings are saved
-  refreshDashboard();
+
+  // Called by switchView when Home is opened, and after Settings are saved
+  window._homeShown = () => { if (home.prefix && Date.now() - (home.data[homeKey(home.prefix)]?.at || 0) > 60 * 1000) fetchHome(home.prefix); };
+  window._homeRefresh = loadHomeCustomers;
+  renderHome();
+  loadHomeCustomers().catch(() => {}).finally(homeTick);
+  setInterval(homeTick, DASH_POLL);
 });
 
 // Pre-fill the Discovery Cache screen's SPO Admin URL with the same Settings value (or default)
@@ -1658,6 +1779,9 @@ async function loadConnectionsCustomers() {
         }
       });
 
+      // Start on the domain chosen on Home
+      const onHome = document.getElementById('dashboardDomainSelect')?.value;
+      if (onHome && [...psCustomerPrefix.options].some(o => o.value === onHome)) psCustomerPrefix.value = onHome;
       console.log('Customer dropdown populated with', psCustomerPrefix.options.length, 'options');
     }
   } catch (error) {

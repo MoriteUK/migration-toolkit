@@ -152,13 +152,13 @@ function executePowerShellScript(scriptName, args = []) {
 }
 
 // Home dashboard status check. Runs every few minutes, so unlike other scripts it only writes a log
-// when it fails. Gives up after 3 minutes; a second request while one is running shares its result.
-let overviewRun = null;
-function getFlyOverview() {
-  if (overviewRun) return overviewRun;
-  overviewRun = new Promise((resolve) => {
+// when it fails. Gives up after 3 minutes; a second request for the same customer shares the result.
+const overviewRuns = new Map();   // customer -> request in progress
+function getFlyOverview(prefix = '') {
+  if (overviewRuns.has(prefix)) return overviewRuns.get(prefix);
+  const run = new Promise((resolve) => {
     const ps = spawn('pwsh.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-      path.join(PS_SCRIPT_PATH, 'Get-FlyOverview.ps1')], { cwd: PS_SCRIPT_PATH });
+      path.join(PS_SCRIPT_PATH, 'Get-FlyOverview.ps1'), ...(prefix ? ['-Prefix', prefix] : [])], { cwd: PS_SCRIPT_PATH });
     const out = [], err = [];
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; exec(`taskkill /PID ${ps.pid} /T /F`); }, 3 * 60 * 1000);
@@ -180,8 +180,9 @@ function getFlyOverview() {
         resolve({ success: true, data: JSON.parse(line) });
       } catch { fail('FLY returned something the toolkit could not read'); }
     });
-  }).finally(() => { overviewRun = null; });
-  return overviewRun;
+  }).finally(() => { overviewRuns.delete(prefix); });
+  overviewRuns.set(prefix, run);
+  return run;
 }
 
 // Starts a stage from the Home dashboard in its own background pwsh (not currentPsProcess), so several
@@ -223,7 +224,7 @@ function startStage({ prefix, stage, workloads } = {}) {
 
 // Register IPC Handlers
 function registerIPCHandlers() {
-  ipcMain.handle('fly-overview', () => getFlyOverview());
+  ipcMain.handle('fly-overview', (event, prefix) => getFlyOverview(String(prefix || '').trim()));
   ipcMain.handle('start-stage', (event, opts) => startStage(opts));
 
   ipcMain.handle('launch-script', async (event, scriptName, args = []) => {
@@ -740,6 +741,7 @@ function registerIPCHandlers() {
 }
 
 // App lifecycle
+app.setAppUserModelId('com.morite.migrationtoolkit');   // Windows only shows notifications for a known app id
 app.whenReady().then(() => {
   registerIPCHandlers();
   createWindow();

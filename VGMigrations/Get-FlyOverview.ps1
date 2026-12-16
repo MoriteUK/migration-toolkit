@@ -10,8 +10,13 @@
     last migration and survive a later re-verify. Verify and Scan are counted from each mapping's
     current stage: Fly only keeps the latest one, so they drop to 0 once the mapping is synced.
 
-    Writes one JSON object to stdout (last line): { CheckedAt, Projects: [ ... ] }
+    Writes one JSON object to stdout (last line): { CheckedAt, AllNames: [ every project name ], Projects: [ ... ] }
+.PARAMETER Prefix
+    Only read this customer's projects (names starting with it), which takes a few seconds, and list
+    each mapping under Items: { Source, Destination, Box (Verify/Scan/Sync or ''), Kind
+    (Running/Done/Failed/Stopped or ''), Status, Updated, Errors }.
 #>
+param([string]$Prefix = '')
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -44,6 +49,12 @@ try {
         $skip += 200
     } while ($page.nextLink -and $skip -lt 10000)
 
+    $allNames = @($projects.name)
+    if ($Prefix) {
+        $projects = @($projects | Where-Object { $_.name -eq $Prefix -or $_.name.StartsWith("$Prefix ", 'OrdinalIgnoreCase') })
+    }
+    $withItems = [bool]$Prefix
+
     $out = $projects | ForEach-Object -ThrottleLimit 8 -Parallel {
         $p = $_
         function New-Counts { [ordered]@{ Running = 0; Done = 0; Failed = 0; Stopped = 0 } }
@@ -58,7 +69,9 @@ try {
             Scheduled  = 0
             Verify = New-Counts; Scan = New-Counts; Sync = New-Counts
             LastUpdate = ''; Error = ''
+            Items = [System.Collections.Generic.List[object]]::new()
         }
+        $statusName = @{ 1 = 'Waiting'; 2 = 'Queued'; 3 = 'In progress'; 4 = 'Finished'; 5 = 'Finished with exceptions'; 6 = 'Failed'; 7 = 'Stopped'; 9 = 'Finished' }
         if ($r.Total -gt 0) {
             try {
                 $top = 500; $skip = 0; $last = [int64]0; $now = [datetime]::UtcNow.Ticks
@@ -68,17 +81,24 @@ try {
                     $rows = @($res.data.data)
                     foreach ($m in $rows) {
                         if ([int64]$m.lastUpdateTime -gt $last) { $last = [int64]$m.lastUpdateTime }
-                        $st = [int]$m.stageStatus
-                        if ($st -eq 1 -and [int64]$m.scheduleTime -gt $now) { $r.Scheduled++; continue }
+                        $st  = [int]$m.stageStatus
                         # 3 = migration; 4 and 6+ are the Exchange follow-on steps (forwarding, X500...)
-                        $c = switch ([int]$m.stage) { 0 { $null } 1 { $r.Verify } 2 { $r.Scan } default { $r.Sync } }
-                        if ($null -eq $c) { continue }
+                        $box = switch ([int]$m.stage) { 0 { '' } 1 { 'Verify' } 2 { 'Scan' } default { 'Sync' } }
+                        $status = $statusName[$st] ?? "Status $st"
                         # 9 is how Fly reports a finished verification
-                        switch ($st) {
-                            { $_ -in 1, 2, 3 } { $c.Running++ }
-                            { $_ -in 4, 5, 9 } { $c.Done++ }
-                            6 { $c.Failed++ }
-                            7 { $c.Stopped++ }
+                        $kind = switch ($st) { { $_ -in 1, 2, 3 } { 'Running' } { $_ -in 4, 5, 9 } { 'Done' } 6 { 'Failed' } 7 { 'Stopped' } default { '' } }
+                        if ($st -eq 1 -and [int64]$m.scheduleTime -gt $now) { $r.Scheduled++; $kind = ''; $status = 'Scheduled' }
+                        if (-not $box) { $kind = ''; if ($status -ne 'Scheduled') { $status = 'Not started' } }
+                        if ([int]$m.stage -notin 0, 1, 2, 3) { $status += ' (follow-on step)' }
+                        if ($kind) { $r[$box][$kind]++ }
+                        if ($using:withItems) {
+                            $r.Items.Add([ordered]@{
+                                Source      = "$($m.sourceName ? $m.sourceName : $m.sourceIdentity)"
+                                Destination = "$($m.destinationName ? $m.destinationName : $m.destinationIdentity)"
+                                Box = "$box"; Kind = "$kind"; Status = $status
+                                Updated = [int64]$m.lastUpdateTime -gt 0 ? [datetime]::new([int64]$m.lastUpdateTime, 'Utc').ToString('o') : ''
+                                Errors  = [int]($m.errorItemCount ?? 0)
+                            })
                         }
                     }
                     $skip += $top
@@ -91,4 +111,4 @@ try {
 } catch { Stop-WithMessage "Fly did not return the projects: $($_.Exception.Message)" }
 finally { Disconnect-Fly -ErrorAction SilentlyContinue | Out-Null }
 
-[ordered]@{ CheckedAt = [datetime]::UtcNow.ToString('o'); Projects = @($out) } | ConvertTo-Json -Depth 5 -Compress
+[ordered]@{ CheckedAt = [datetime]::UtcNow.ToString('o'); AllNames = $allNames; Projects = @($out) } | ConvertTo-Json -Depth 6 -Compress
