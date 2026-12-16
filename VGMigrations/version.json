@@ -1,7 +1,15 @@
 {
-  "version": "2.9.292",
-  "releaseDate": "2026-12-06",
+  "version": "2.9.293",
+  "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.293",
+      "date": "2026-12-16",
+      "changes": [
+        "AOS Setup: the Microsoft sign-in and admin consent windows now get 15 minutes instead of 5, with a reminder every 3 minutes. Finding the password, a password reset or MFA could use up the 5 minutes and stop setup with \"Timeout 300000ms exceeded while waiting for event close\"",
+        "AOS Setup: the log now says to sign in with a Global Administrator of the customer's tenant. If time runs out, the error names the page the sign-in window was stuck on and a screenshot of that window is saved in the run's log folder (previously only the portal page behind it was saved)"
+      ]
+    },
     {
       "version": "2.9.292",
       "date": "2026-12-06",

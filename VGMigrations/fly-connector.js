@@ -792,6 +792,38 @@ async function dumpFailure(page, taskId, err) {
   logError(`${taskId} screenshot: ${pngPath}`);
 }
 
+// Wait for the user to finish in a Microsoft sign-in / consent window (it closes
+// itself when done). On timeout, record what that window was showing: the portal
+// page behind it says nothing about where the sign-in got stuck. Screenshot only,
+// no HTML dump - the sign-in page source carries session tokens.
+const SIGNIN_WAIT_MIN = 15;
+async function waitForSignInWindow(popup, taskId, what) {
+  if (popup.isClosed()) return;
+  const started = Date.now();
+  const reminder = setInterval(() => {
+    const left = SIGNIN_WAIT_MIN - Math.round((Date.now() - started) / 60_000);
+    if (left > 0) emit({ event: 'info', message: `Still waiting for you to finish ${what} in the Microsoft window (${left} min left).` });
+  }, 3 * 60_000);
+  try {
+    await popup.waitForEvent('close', { timeout: SIGNIN_WAIT_MIN * 60_000 });
+  } catch (err) {
+    if (popup.isClosed()) return;
+    if (!/timeout/i.test(err.message)) throw err;
+    const shot = path.join(RUN_DIR, `fail-${taskId}-signin-window-${Date.now()}.png`);
+    await popup.screenshot({ path: shot, timeout: 10_000 })
+               .then(() => logError(`${taskId} sign-in window screenshot: ${shot}`))
+               .catch(e => logWarn(`sign-in window screenshot failed: ${e.message.split('\n')[0]}`));
+    const headings = await popup.locator('[role="heading"]:visible, h1:visible').allInnerTexts().catch(() => []);
+    const heading = headings.map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean)[0];
+    let where = 'unknown page';
+    try { where = new URL(popup.url()).host; } catch {}
+    throw new Error(`${what} was not finished within ${SIGNIN_WAIT_MIN} minutes - the Microsoft window was still open at ` +
+                    `${heading ? `"${heading.slice(0, 120)}" on ` : ''}${where}. Run setup again and complete every prompt until that window closes by itself.`);
+  } finally {
+    clearInterval(reminder);
+  }
+}
+
 async function readExistingConnectionNames(page) {
   const names = new Set();
   try {
@@ -1043,8 +1075,9 @@ async function addOneTenant(page, task) {
       const popup = await popupPromise;
       if (popup) {
         // Playwright caught the OAuth window — wait for user to finish logging in
-        logStep(`${task.id} Microsoft login popup detected — waiting for authentication (up to 5 min)...`);
-        await popup.waitForEvent('close', { timeout: 300_000 });
+        logStep(`${task.id} Microsoft login popup detected — waiting for authentication (up to ${SIGNIN_WAIT_MIN} min)...`);
+        emit({ event: 'info', message: `Sign in to the Microsoft window with a Global Administrator of ${task.tenantDisplayName} (not your own work account), approve the prompts and let the window close by itself. You have ${SIGNIN_WAIT_MIN} minutes.` });
+        await waitForSignInWindow(popup, task.id, 'the tenant sign-in');
         logStep(`${task.id} login popup closed — continuing`);
         await page.waitForTimeout(2_000);
       }
@@ -1105,7 +1138,7 @@ async function addOneTenant(page, task) {
   if (!await verified.isVisible({ timeout: 5_000 }).catch(() => false)) {
     throw new Error(
       `Tenant "${task.tenantSearch}" not found in list after connection. ` +
-      'Check that the Microsoft account used belongs to that tenant.'
+      'The Microsoft account used probably belongs to another tenant - run setup again and pick "Use another account", then a Global Administrator of that tenant.'
     );
   }
 
@@ -1455,7 +1488,7 @@ async function grantAdminConsent(page, task, rowLocator) {
     if (popup) {
       logStep(`${task.id} popup: ${popup.url()}`);
       // AvePoint's OAuth callback calls window.close() — do not close early
-      await popup.waitForEvent('close', { timeout: 300_000 });
+      await waitForSignInWindow(popup, task.id, `admin consent ${round + 1}`);
       logStep(`${task.id} consent ${round + 1} popup closed`);
       await page.waitForTimeout(800);
     } else {
@@ -1477,7 +1510,7 @@ async function grantAdminConsent(page, task, rowLocator) {
       await ctxItem.click();
       const popup = await popupPromise;
       if (popup) {
-        await popup.waitForEvent('close', { timeout: 300_000 });
+        await waitForSignInWindow(popup, task.id, 'admin consent');
         anyGranted = true;
       }
     } else {
