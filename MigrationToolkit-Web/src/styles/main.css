@@ -1140,6 +1140,26 @@ body {
   white-space: nowrap;
 }
 
+.settings-table td:last-child {
+  text-align: center;
+}
+
+.icon-btn-trash {
+  display: inline-flex;
+  padding: 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #5b6472;
+  cursor: pointer;
+}
+
+.icon-btn-trash:hover,
+.icon-btn-trash:focus-visible {
+  background: #fdecee;
+  color: #c82333;
+}
+
 .settings-table tr.customer-deleted input {
   text-decoration: line-through;
   opacity: 0.55;

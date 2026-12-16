@@ -2182,6 +2182,8 @@ async function installUpdate() {
   }
 }
 
+const TRASH_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>';
+
 // Add a row to the Settings > Customer grid. Delete only marks the row (Undo brings it back);
 // saveSettings leaves marked rows out, so Cancel keeps everything as it was.
 function addCustomerRow(customer = {}) {
@@ -2207,10 +2209,10 @@ function addCustomerRow(customer = {}) {
   const setDeleted = (deleted) => {
     row.classList.toggle('customer-deleted', deleted);
     inputs.forEach(i => { i.disabled = deleted; });
-    btn.className = `btn btn-xs ${deleted ? 'btn-secondary' : 'btn-danger'}`;
-    btn.textContent = deleted ? 'Undo' : 'Delete';
+    btn.className = deleted ? 'btn btn-xs btn-secondary' : 'icon-btn-trash';
+    btn.innerHTML = deleted ? 'Undo' : TRASH_ICON;
     btn.title = deleted ? 'Keep this customer' : 'Delete this customer when you click Save All';
-    btn.setAttribute('aria-label', `${btn.textContent} ${inputs[0].value.trim() || 'row'}`);
+    btn.setAttribute('aria-label', `${deleted ? 'Undo' : 'Delete'} ${inputs[0].value.trim() || 'row'}`);
   };
   btn.addEventListener('click', () => {
     if (inputs.every(i => !i.value.trim())) { row.remove(); return; }  // nothing typed, nothing to undo

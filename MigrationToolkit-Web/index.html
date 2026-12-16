@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Migration Toolkit</title>
-  <link rel="stylesheet" href="src/styles/main.css?v=2.9.299">
+  <link rel="stylesheet" href="src/styles/main.css?v=2.9.300">
   <style>
     #avepointConnectionsView .form-card-compact                    { padding: 12px 16px; margin-bottom: 10px; }
     #avepointConnectionsView .form-card-compact .form-card-title   { margin-bottom: 8px; padding-bottom: 6px; }
@@ -2505,7 +2505,7 @@
 
         <!-- Customer Tab -->
         <div class="settings-tab-content hidden" id="customerTab">
-          <p class="form-help">Customer Prefix is the project name prefix. Account Name auto-fills the connection details in Migration Mappings. Delete takes effect when you click Save All, and changes nothing in FLY.</p>
+          <p class="form-help">Customer Prefix is the project name prefix. Account Name auto-fills the connection details in Migration Mappings. The trash can deletes a customer when you click Save All, and changes nothing in FLY.</p>
 
           <div class="form-actions" style="margin-bottom: 16px;">
             <button type="button" class="btn btn-secondary btn-sm" id="addCustomerBtn">+ Add Row</button>
@@ -2519,7 +2519,7 @@
                   <th>Account Name</th>
                   <th>Domain Name</th>
                   <th>SharePoint Admin URL</th>
-                  <th aria-label="Delete"></th>
+                  <th aria-label="Delete" style="width:72px"></th>
                 </tr>
               </thead>
               <tbody id="customerTableBody"></tbody>

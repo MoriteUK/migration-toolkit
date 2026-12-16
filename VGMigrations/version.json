@@ -1,7 +1,14 @@
 {
-  "version": "2.9.299",
+  "version": "2.9.300",
   "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.300",
+      "date": "2026-12-16",
+      "changes": [
+        "Settings > Customer: the Delete button on each entry is now a trash can icon. It works the same way (Undo until you click Save All)."
+      ]
+    },
     {
       "version": "2.9.299",
       "date": "2026-12-16",
