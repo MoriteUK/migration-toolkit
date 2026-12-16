@@ -22,6 +22,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Get real migration data
   getMigrationData: (projectPrefix) => ipcRenderer.invoke('get-migration-data', projectPrefix),
 
+  // Home dashboard: every FLY project's progress, and starting a stage in the background
+  getFlyOverview: () => ipcRenderer.invoke('fly-overview'),
+  startStage: (opts) => ipcRenderer.invoke('start-stage', opts),
+
   // Test Fly API connection
   testConnection: () => ipcRenderer.invoke('test-connection'),
 

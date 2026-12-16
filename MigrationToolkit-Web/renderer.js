@@ -1148,540 +1148,296 @@ document.addEventListener('DOMContentLoaded', async () => {
     originalSwitchView(viewName);
   };
 
-  // Dashboard functionality
-  const dashboardDomainSelect = document.getElementById('dashboardDomainSelect');
-  const dashboardRefreshBtn = document.getElementById('dashboardRefreshBtn');
-  const dashboardSubtitle = document.getElementById('dashboardSubtitle');
-  const workloadBars = document.getElementById('workloadBars');
-  const openMonitorBtn = document.getElementById('openMonitorBtn');
-  const openAvepointBtn = document.getElementById('openAvepointBtn');
+  // ── Home: where every domain is up to in FLY, and starting Verify / Scan / Sync ─────────────
+  const dashBody = document.getElementById('dashBody');
+  const DASH_WL = ['Exchange', 'OneDrive', 'SharePoint', 'Teams', 'TeamChat', 'Groups'];
+  const DASH_WL_LABEL = { Exchange: 'Exchange', OneDrive: 'OneDrive', SharePoint: 'SharePoint', Teams: 'Teams', TeamChat: 'Teams Chat', Groups: 'Groups' };
+  const DASH_STAGE = { Verify: 'Verify', PreScan: 'Scan', FullMigration: 'Full sync', IncrementalMigration: 'Incremental sync' };
+  const DASH_POLL_BUSY = 3 * 60 * 1000;    // something is running
+  const DASH_POLL_IDLE = 10 * 60 * 1000;
+  const dash = { domains: [], settings: [], checkedAt: 0, loading: false, error: '', filter: 'all', search: '', open: new Set(), starting: {}, messages: [], timer: null, portal: '' };
 
-  // Dashboard auto-refresh timer
-  let dashboardTimer = null;
+  const dEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dNum = n => Number(n || 0).toLocaleString();
 
-  function startDashboardAutoRefresh() {
-    stopDashboardAutoRefresh();
-    // Auto-refresh every 60 seconds
-    dashboardTimer = setInterval(() => {
-      const domain = dashboardDomainSelect?.value;
-      if (domain && document.getElementById('dashboardView')?.classList.contains('hidden') === false) {
-        console.log('Auto-refreshing dashboard...');
-        refreshDashboard();
-      }
-    }, 60000); // 60 seconds
+  // "TeamsChats", "M365 Groups", "Onedrives"... - older projects were named by hand
+  function dashWorkload(text) {
+    const t = text.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (/^(exchange|exchangeonline|exo)$/.test(t)) return 'Exchange';
+    if (/^onedrives?$/.test(t)) return 'OneDrive';
+    if (/^(sharepoint|sharepointonline|spo)$/.test(t)) return 'SharePoint';
+    if (/^(ms|microsoft)?teams(sites)?$/.test(t)) return 'Teams';
+    if (/^(microsoft)?teams?chats?$/.test(t)) return 'TeamChat';
+    if (/^(m365|microsoft365)?groups$/.test(t)) return 'Groups';
+    return '';
   }
 
-  function stopDashboardAutoRefresh() {
-    if (dashboardTimer) {
-      clearInterval(dashboardTimer);
-      dashboardTimer = null;
+  // Where one project is up to: the furthest stage any of its items has reached
+  function dashStep(p) {
+    if (!p) return { step: 'none' };
+    if (!p.Total) return { step: 'empty' };
+    const total = p.Total;
+    const synced = p.Synced + p.Exceptions;
+    const any = c => c.Running + c.Done + c.Failed + c.Stopped;
+    const running = p.Sync.Running ? 'Sync' : p.Scan.Running ? 'Scan' : p.Verify.Running ? 'Verify' : '';
+    const runCount = p.Sync.Running + p.Scan.Running + p.Verify.Running;
+    let step = 'new', done = 0, failed = 0;
+    if (synced + p.Failed + p.Sync.Running > 0) { step = 'sync'; done = synced; failed = p.Failed; }
+    else if (any(p.Scan)) { step = 'scan'; done = p.Scan.Done; failed = p.Scan.Failed + p.Verify.Failed; }
+    else if (any(p.Verify)) { step = 'verify'; done = p.Verify.Done; failed = p.Verify.Failed; }
+    const bad = step !== 'new' && !done && failed > 0;   // nothing got through this stage
+    return { step, bad, done, failed, total, running, runCount, left: step === 'sync' ? p.NotSynced : total };
+  }
+
+  function dashBuild(projects, customers) {
+    const map = new Map();
+    const get = name => {
+      const k = name.toLowerCase();
+      if (!map.has(k)) map.set(k, { key: k, name, inSettings: false, wl: {}, other: [] });
+      return map.get(k);
+    };
+    for (const c of customers) if (c.Prefix) Object.assign(get(c.Prefix.trim()), { inSettings: true, domain: c.Domain || '' });
+    for (const p of projects) {
+      let prefix, rest;
+      const cut = p.Name.indexOf(' - ');
+      if (cut > 0) { prefix = p.Name.slice(0, cut).trim(); rest = p.Name.slice(cut + 3).trim(); }
+      else {
+        // "CSI to Volaris Teams Chats": take the workload off the end, longest match first
+        const words = p.Name.split(' ');
+        for (let i = 1; i < words.length && !prefix; i++) {
+          if (dashWorkload(words.slice(i).join(' '))) { prefix = words.slice(0, i).join(' '); rest = words.slice(i).join(' '); }
+        }
+        if (!prefix) { prefix = p.Name; rest = p.Name; }
+      }
+      const d = get(prefix), wl = dashWorkload(rest);
+      // Start-FlyMigrationStage.ps1 only finds projects named exactly "<customer> - <workload>"
+      const canStart = !!wl && cut > 0 && rest.toLowerCase() === wl.toLowerCase();
+      const item = { ...p, wl, canStart };
+      if (!wl) d.other.push(item);
+      else if (!d.wl[wl]) d.wl[wl] = item;
+      else if (canStart && !d.wl[wl].canStart) { d.other.push(d.wl[wl]); d.wl[wl] = item; }
+      else d.other.push(item);
     }
-  }
-
-  if (dashboardRefreshBtn) {
-    dashboardRefreshBtn.addEventListener('click', refreshDashboard);
-  }
-
-  if (dashboardDomainSelect) {
-    dashboardDomainSelect.addEventListener('change', () => {
-      refreshDashboard();
-      // Restart auto-refresh timer when domain changes
-      startDashboardAutoRefresh();
-    });
-  }
-
-  if (openMonitorBtn) {
-    openMonitorBtn.addEventListener('click', () => {
-      switchView('avepoint-monitor');
-    });
-  }
-
-  if (openAvepointBtn) {
-    openAvepointBtn.addEventListener('click', async () => {
-      // Open AvePoint Fly portal
-      const config = await window.electronAPI.getConfig();
-      if (config.success && config.config && config.config.PortalUrl) {
-        await window.electronAPI.openExternal(config.config.PortalUrl);
-      } else {
-        alert('Portal URL not configured. Please set it in Settings > Config tab.');
+    const list = [...map.values()];
+    for (const d of list) {
+      const all = [...Object.values(d.wl), ...d.other];
+      const steps = all.map(dashStep).filter(s => s.total);
+      const rank = { new: 0, verify: 1, scan: 2, sync: 3 };
+      // A stage only counts as reached by a workload where something succeeded
+      const good = steps.filter(s => !s.bad);
+      const top = (good.some(s => s.step !== 'new') ? good : steps).reduce((a, s) => rank[s.step] > rank[a] ? s.step : a, 'new');
+      const at = good.filter(s => s.step === top).length;
+      const run = steps.filter(s => s.running);
+      d.failed = steps.reduce((n, s) => n + s.failed, 0);
+      d.left = steps.reduce((n, s) => n + (s.left || 0), 0);
+      d.last = all.reduce((a, p) => p.LastUpdate > a ? p.LastUpdate : a, '');
+      d.errors = all.filter(p => p.Error).length;
+      d.running = run.length;
+      const of = at < steps.length ? `${at} of ${steps.length} workloads` : '';
+      if (!all.length)        { d.state = 'setup'; d.tone = 'none'; d.label = 'No FLY projects'; d.note = ''; }
+      else if (!steps.length) { d.state = 'setup'; d.tone = 'none'; d.label = 'No mappings yet'; d.note = `${all.length} empty projects`; }
+      else if (run.length) {
+        const s = run.find(x => x.running === 'Sync') || run.find(x => x.running === 'Scan') || run[0];
+        d.state = 'running'; d.tone = 'running';
+        d.label = { Sync: 'Syncing', Scan: 'Scanning', Verify: 'Verifying' }[s.running];
+        d.note = `${dNum(run.reduce((n, x) => n + x.runCount, 0))} items in ${run.length} workload${run.length > 1 ? 's' : ''}`;
       }
-    });
-  }
-
-  // Populate domain dropdown from customer settings. Deliberately does NOT auto-select or
-  // auto-fetch a customer on load — it used to default to whichever customer sorted first
-  // alphabetically and immediately fire Get-MigrationData.ps1 for it, which had nothing to do
-  // with what the operator actually opened the app to work on and just left a misleading log
-  // entry for an arbitrary customer. Data now only loads once a customer is explicitly chosen
-  // (see the dashboardDomainSelect change handler below).
-  async function loadCustomerDomains() {
-    try {
-      const config = await window.electronAPI.getConfig();
-      if (config.success && config.config && config.config.Customers) {
-        const customers = [...config.config.Customers].sort((a, b) => (a.Prefix || '').localeCompare(b.Prefix || ''));
-        dashboardDomainSelect.innerHTML = '<option value="">Select migration...</option>';
-
-        customers.forEach(customer => {
-          if (customer.Prefix) {
-            const option = document.createElement('option');
-            option.value = customer.Prefix;
-            option.textContent = customer.Prefix;
-            dashboardDomainSelect.appendChild(option);
-          }
-        });
+      else if (top === 'sync' && !d.left) { d.state = 'synced'; d.tone = 'sync'; d.label = 'Synced'; d.note = d.failed ? 'with failures' : ''; }
+      else {
+        d.state = 'progress'; d.tone = top;
+        d.label = { new: 'Ready to verify', verify: 'Verified', scan: 'Scanned', sync: 'Part synced' }[top];
+        if (top !== 'new' && !at) { d.tone = 'bad'; d.label = { verify: 'Verify failed', scan: 'Scan failed', sync: 'Sync failed' }[top]; d.note = ''; }
+        else d.note = top === 'sync' ? `${dNum(d.left)} item${d.left > 1 ? 's' : ''} never synced` : of;
       }
-    } catch (error) {
-      console.error('Error loading customer domains:', error);
     }
+    const order = { running: 0, progress: 1, synced: 2, setup: 3 };
+    return list.sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  }
+
+  function dashAgo(iso) {
+    const t = Date.parse(iso || '');
+    if (!t) return '–';
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    if (m < 1440) return `${Math.round(m / 60)} h ago`;
+    if (m < 14 * 1440) { const n = Math.round(m / 1440); return `${n} day${n > 1 ? 's' : ''} ago`; }
+    return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function dashCell(p) {
+    const s = dashStep(p);
+    if (s.step === 'none') return '<td class="dash-wl"><span class="dash-dim" title="No FLY project">–</span></td>';
+    if (s.step === 'empty') return '<td class="dash-wl"><span class="dash-dim" title="Project exists but has no mappings">empty</span></td>';
+    if (p.Error) return `<td class="dash-wl"><span class="dash-fail" title="${dEsc(p.Error)}">couldn't read</span></td>`;
+    const name = s.running ? { Sync: 'Syncing', Scan: 'Scanning', Verify: 'Verifying' }[s.running]
+      : s.bad ? { verify: 'Verify failed', scan: 'Scan failed', sync: 'Sync failed' }[s.step]
+      : { new: 'Not started', verify: 'Verified', scan: 'Scanned', sync: 'Synced' }[s.step];
+    const ok = Math.min(100, s.done / s.total * 100), bad = Math.min(100 - ok, s.failed / s.total * 100);
+    return `<td class="dash-wl" title="${dEsc(`${p.Name}: ${s.step === 'new' ? `${s.total} items` : `${s.done} of ${s.total} done, ${s.failed} failed`}`)}">
+      <div class="dash-step dash-c-${s.running ? 'running' : s.bad ? 'bad' : s.step}">${name}</div>
+      <div class="dash-bar"><i class="dash-b-${s.step}" style="width:${ok.toFixed(1)}%"></i><i class="dash-b-fail" style="width:${bad.toFixed(1)}%"></i></div>
+      <div class="dash-count">${s.step === 'new' ? dNum(s.total) : `${dNum(s.done)}/${dNum(s.total)}`}${s.failed ? ` <b class="dash-fail">${dNum(s.failed)} failed</b>` : ''}</div></td>`;
+  }
+
+  function dashDetail(d) {
+    const row = p => {
+      const c = x => `${x.Done ? `${dNum(x.Done)} done` : ''}${x.Running ? ` <b class="dash-c-running">${dNum(x.Running)} running</b>` : ''}${x.Failed ? ` <b class="dash-fail">${dNum(x.Failed)} failed</b>` : ''}${x.Stopped ? ` ${dNum(x.Stopped)} stopped` : ''}`.trim() || '<span class="dash-dim">–</span>';
+      const sync = [p.Synced && `${dNum(p.Synced)} clean`, p.Exceptions && `${dNum(p.Exceptions)} with exceptions`, p.Sync.Running && `<b class="dash-c-running">${dNum(p.Sync.Running)} running</b>`, p.Failed && `<b class="dash-fail">${dNum(p.Failed)} failed</b>`, p.Scheduled && `${dNum(p.Scheduled)} scheduled`].filter(Boolean).join(' · ') || '<span class="dash-dim">–</span>';
+      return `<tr><td>${dEsc(p.Name)}</td><td>${dNum(p.Total)}</td><td>${c(p.Verify)}</td><td>${c(p.Scan)}</td><td>${sync}</td><td>${dNum(p.NotSynced)}</td><td>${dashAgo(p.LastUpdate)}</td>
+        <td><button type="button" class="dash-link" data-fly="${dEsc(p.Id)}">Open in FLY ↗</button></td></tr>`;
+    };
+    const items = [...DASH_WL.map(w => d.wl[w]).filter(Boolean), ...d.other];
+    if (!items.length) return '<p class="dash-dim">No FLY projects yet. Use Avepoint Steps › Migrate › Create Projects.</p>';
+    return `<table class="dash-detail"><thead><tr><th>Project</th><th>Items</th><th>Verify</th><th>Scan</th><th>Sync</th><th>Never synced</th><th>Last activity</th><th></th></tr></thead><tbody>${items.map(row).join('')}</tbody></table>
+      <p class="dash-dim">FLY only keeps each item's latest stage, so Verify and Scan counts disappear once the item has synced.</p>`;
+  }
+
+  const dashCanStart = d => DASH_WL.some(w => d.wl[w]?.canStart && d.wl[w].Total);
+
+  function renderDash() {
+    if (!dashBody) return;
+    const count = s => dash.domains.filter(d => d.state === s).length;
+    const chips = [['all', 'All', dash.domains.length], ['running', 'Running', count('running')], ['progress', 'In progress', count('progress')],
+                   ['synced', 'Synced', count('synced')], ['setup', 'Not set up', count('setup')], ['failed', 'With failures', dash.domains.filter(d => d.failed).length]];
+    document.getElementById('dashFilters').innerHTML = chips.map(([k, l, n]) =>
+      `<button type="button" class="dash-chip" data-filter="${k}" aria-pressed="${dash.filter === k}">${l} <b>${n}</b></button>`).join('');
+    const status = document.getElementById('dashStatus');
+    status.classList.toggle('dash-fail', !!dash.error);
+    status.textContent = dash.error ? `Couldn't update from FLY: ${dash.error}${dash.checkedAt ? ` (showing ${new Date(dash.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}`
+      : dash.loading ? (dash.checkedAt ? 'Updating from FLY…' : 'Reading every project from FLY, about 20 seconds…')
+      : dash.checkedAt ? `Checked ${new Date(dash.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+    document.getElementById('dashboardRefreshBtn').disabled = dash.loading;
+    document.getElementById('dashMessages').innerHTML = dash.messages.map((m, i) =>
+      `<div class="dash-msg ${m.ok ? '' : 'dash-msg-bad'}"><span>${dEsc(m.text)}</span><button type="button" class="dash-link" data-dismiss="${i}">Dismiss</button></div>`).join('');
+
+    const q = dash.search.trim().toLowerCase();
+    const rows = dash.domains.filter(d => (dash.filter === 'all' || (dash.filter === 'failed' ? d.failed : d.state === dash.filter)) &&
+      (!q || d.name.toLowerCase().includes(q) || (d.domain || '').toLowerCase().includes(q)));
+    if (!rows.length) {
+      dashBody.innerHTML = `<tr><td colspan="11" class="dash-empty">${dash.checkedAt ? 'No domains match.' : dash.error ? 'Nothing to show yet. Fix the problem above, then click Refresh.' : 'Loading…'}</td></tr>`;
+      return;
+    }
+    dashBody.innerHTML = rows.map(d => {
+      const open = dash.open.has(d.key), starting = dash.starting[d.key];
+      const can = dashCanStart(d);
+      const why = can ? '' : `title="${d.state === 'setup' ? 'Import mappings first (Avepoint Steps › Migrate)' : 'These projects were named by hand, so the toolkit can\'t start them. Use FLY.'}"`;
+      const btn = (a, l) => `<button type="button" class="dash-act" data-act="${a}" data-key="${dEsc(d.key)}" ${can && !starting ? '' : 'disabled'} ${why}>${l}</button>`;
+      return `<tr class="dash-row">
+        <td><button type="button" class="dash-name" data-toggle="${dEsc(d.key)}" aria-expanded="${open}"><span class="dash-arrow">${open ? '▾' : '▸'}</span><span>${dEsc(d.name)}</span></button></td>
+        <td><span class="dash-pill dash-p-${starting ? 'running' : d.tone}">${starting ? `Starting ${dEsc(starting)}…` : dEsc(d.label)}</span>${d.note && !starting ? `<div class="dash-note">${dEsc(d.note)}</div>` : ''}</td>
+        <td class="dash-acts">${btn('Verify', 'Verify')}${btn('PreScan', 'Scan')}${btn('Sync', 'Sync')}</td>
+        ${DASH_WL.map(w => dashCell(d.wl[w])).join('')}
+        <td class="dash-num">${d.failed ? `<b class="dash-fail">${dNum(d.failed)}</b>` : '<span class="dash-dim">0</span>'}</td>
+        <td class="dash-last">${dashAgo(d.last)}</td>
+        </tr>
+        ${open ? `<tr class="dash-open"><td colspan="11">${dashDetail(d)}</td></tr>` : ''}`;
+    }).join('');
   }
 
   async function refreshDashboard() {
-    const domain = dashboardDomainSelect.value;
-    if (!domain) return;
-
-    const domainText = dashboardDomainSelect.options[dashboardDomainSelect.selectedIndex].text;
-
-    // Show loading state
-    document.getElementById('statItemsInScope').textContent = '...';
-    document.getElementById('statCompleted').textContent = '...';
-    document.getElementById('statInProgress').textContent = '...';
-    document.getElementById('statNeedsAttention').textContent = '...';
-
+    if (!dashBody || dash.loading) return;
+    dash.loading = true; renderDash();
     try {
-      // Get real migration data from PowerShell
-      console.log('Fetching migration data for:', domain);
-      const result = await window.electronAPI.getMigrationData(domain);
-      console.log('Migration data result:', result);
-
-      if (result.success && result.data) {
-        console.log('Using real data:', result.data);
-        const data = result.data;
-
-        const totalItems = data.TotalItems || 0;
-        const completed = data.Completed || 0;
-        const inProgress = data.InProgress || 0;
-        const failed = data.Failed || 0;
-        const warnings = data.Warnings || 0;
-        const completedPercent = totalItems > 0 ? Math.round((completed / totalItems) * 100) : 0;
-
-        // Store data for detail views
-        currentStatData = {
-          totalItems,
-          completed,
-          inProgress,
-          failed,
-          warnings,
-          completedPercent,
-          notStarted: data.NotStarted || 0,
-          workloads: data.Workloads || {},
-          failedItems: data.FailedItems || [],
-          warningItems: data.WarningItems || [],
-          inProgressItems: data.InProgressItems || [],
-          completedItems: data.CompletedItems || []
-        };
-
-        // Update UI with real data
-        document.getElementById('statItemsInScope').textContent = totalItems.toLocaleString();
-        const activeWorkloads = Object.keys(data.Workloads || {}).length;
-        document.getElementById('statItemsDetail').textContent = `across ${activeWorkloads} workloads`;
-        document.getElementById('statCompleted').textContent = completed.toLocaleString();
-        document.getElementById('statCompletedPercent').textContent = `${completedPercent}% of scope`;
-        document.getElementById('statInProgress').textContent = inProgress.toLocaleString();
-        document.getElementById('statNeedsAttention').textContent = failed + warnings;
-        document.getElementById('statAttentionDetail').textContent = `${failed} failed · ${warnings} warnings`;
-      } else {
-        // Fallback to sample data if API fails
-        console.warn('Failed to get real data, using sample data. Result:', result);
-
-        // Only show detailed error if user manually clicked refresh
-        // Don't show on auto-load to avoid annoying popup on startup
-        const errorMsg = result.error || 'Failed to parse migration data';
-        console.error('Migration data error:', errorMsg);
-
-        // Show subtle error in UI instead of popup
-        document.getElementById('statItemsInScope').textContent = '—';
-        document.getElementById('statItemsDetail').textContent = 'No data available';
-        document.getElementById('statCompleted').textContent = '—';
-        document.getElementById('statCompletedPercent').textContent = 'Configure API in Settings';
-        document.getElementById('statInProgress').textContent = '—';
-        document.getElementById('statNeedsAttention').textContent = '—';
-        document.getElementById('statAttentionDetail').textContent = errorMsg;
-      }
-    } catch (error) {
-      console.error('Error fetching migration data:', error);
-
-      // Show error in UI
-      document.getElementById('statItemsInScope').textContent = '—';
-      document.getElementById('statItemsDetail').textContent = 'Error loading data';
-      document.getElementById('statCompleted').textContent = '—';
-      document.getElementById('statCompletedPercent').textContent = error.message;
-      document.getElementById('statInProgress').textContent = '—';
-      document.getElementById('statNeedsAttention').textContent = '—';
-      document.getElementById('statAttentionDetail').textContent = 'Check console for details';
-    }
-
-    // Update workload bars
-    updateWorkloadBars();
+      const cfg = await window.electronAPI.getConfig();
+      dash.settings = cfg?.config?.Customers || [];
+      dash.portal = cfg?.config?.PortalUrl || '';
+      const r = await window.electronAPI.getFlyOverview();
+      if (!r.success) throw new Error(r.error || 'unknown error');
+      dash.domains = dashBuild(r.data.Projects || [], dash.settings);
+      dash.checkedAt = Date.now(); dash.error = '';
+    } catch (e) { dash.error = e.message || String(e); }
+    finally { dash.loading = false; renderDash(); scheduleDash(); }
   }
 
-  function useSampleData() {
-    const totalItems = Math.floor(Math.random() * 500) + 500;
-    const completed = Math.floor(totalItems * (Math.random() * 0.3 + 0.6));
-    const inProgress = Math.floor((totalItems - completed) * (Math.random() * 0.4 + 0.3));
-    const failed = Math.floor(Math.random() * 5) + 2;
-    const warnings = Math.floor(Math.random() * 10) + 3;
-    const completedPercent = Math.round((completed / totalItems) * 100);
-
-    currentStatData = {
-      totalItems,
-      completed,
-      inProgress,
-      failed,
-      warnings,
-      completedPercent,
-      workloads: {},
-      failedItems: [],
-      warningItems: [],
-      inProgressItems: [],
-      completedItems: []
-    };
-
-    document.getElementById('statItemsInScope').textContent = totalItems.toLocaleString();
-    document.getElementById('statItemsDetail').textContent = 'across 4 workloads';
-    document.getElementById('statCompleted').textContent = completed.toLocaleString();
-    document.getElementById('statCompletedPercent').textContent = `${completedPercent}% of scope`;
-    document.getElementById('statInProgress').textContent = inProgress.toLocaleString();
-    document.getElementById('statNeedsAttention').textContent = failed + warnings;
-    document.getElementById('statAttentionDetail').textContent = `${failed} failed · ${warnings} warnings`;
-
-    updateWorkloadBars();
+  const dashVisible = () => !document.getElementById('dashboardView').classList.contains('hidden');
+  function scheduleDash(ms) {
+    clearTimeout(dash.timer);
+    const busy = dash.domains.some(d => d.state === 'running');
+    dash.timer = setTimeout(() => dashVisible() ? refreshDashboard() : scheduleDash(), ms || (busy ? DASH_POLL_BUSY : DASH_POLL_IDLE));
   }
+  // Called by switchView when Home is opened
+  window._homeShown = () => { if (Date.now() - dash.checkedAt > 2 * 60 * 1000) refreshDashboard(); };
 
-  function buildBarGradient(completed, inProgress, failed) {
-    const filled = completed + inProgress + failed;
-    if (filled === 0) return null;
-
-    // Segment boundaries as % of the filled portion
-    const gEnd = (completed   / filled) * 100;
-    const oEnd = ((completed + inProgress) / filled) * 100;
-    const blend = 7; // blend overlap in percentage points
-
-    // Single-colour fast paths
-    if (inProgress === 0 && failed === 0) return 'linear-gradient(90deg, #16a34a, #22c55e)';
-    if (completed  === 0 && failed === 0) return 'linear-gradient(90deg, #ea580c, #f97316)';
-    if (completed  === 0 && inProgress === 0) return 'linear-gradient(90deg, #dc2626, #ef4444)';
-
-    const stops = [];
-    if (completed > 0) {
-      stops.push('#22c55e 0%');
-      stops.push(`#22c55e ${Math.max(gEnd - blend, 0).toFixed(1)}%`);
-    }
-    if (inProgress > 0) {
-      stops.push(`#f97316 ${(completed > 0 ? Math.min(gEnd + blend, oEnd) : 0).toFixed(1)}%`);
-      if (failed > 0) {
-        stops.push(`#f97316 ${Math.max(oEnd - blend, gEnd).toFixed(1)}%`);
-      } else {
-        stops.push('#f97316 100%');
-      }
-    }
-    if (failed > 0) {
-      stops.push(`#ef4444 ${((completed > 0 || inProgress > 0) ? Math.min(oEnd + blend, 100) : 0).toFixed(1)}%`);
-      stops.push('#ef4444 100%');
-    }
-    return `linear-gradient(90deg, ${stops.join(', ')})`;
-  }
-
-  function updateWorkloadBars() {
-    workloadBars.innerHTML = '';
-
-    const workloadsData = currentStatData.workloads || {};
-
-    if (Object.keys(workloadsData).length === 0) {
-      workloadBars.innerHTML = '<p style="color: #6c757d; padding: 20px; text-align: center;">No workload data available</p>';
-      return;
-    }
-
-    Object.keys(workloadsData).forEach(workloadName => {
-      const wlData     = workloadsData[workloadName];
-      const total      = wlData.Total      || 0;
-      const completed  = wlData.Completed  || 0;
-      const failed     = wlData.Failed     || 0;
-      const inProgress = wlData.InProgress || 0;
-
-      const filledPct  = total > 0 ? ((completed + inProgress + failed) / total) * 100 : 0;
-      const gradient   = buildBarGradient(completed, inProgress, failed);
-      const fillStyle  = gradient
-        ? `width:${filledPct.toFixed(1)}%; background:${gradient};`
-        : `width:0%;`;
-
-      // Status badge — show all active counts
-      const parts = [];
-      if (completed > 0)  parts.push(`<span class="status-badge badge-ontrack">${completed} done</span>`);
-      if (inProgress > 0) parts.push(`<span class="status-badge badge-warning">${inProgress} in progress</span>`);
-      if (failed > 0)     parts.push(`<span class="status-badge badge-failed">${failed} failed</span>`);
-      if (parts.length === 0 && total > 0) parts.push(`<span class="status-badge badge-neutral">Not started</span>`);
-
-      const bar = document.createElement('div');
-      bar.className = 'workload-bar-item';
-      bar.setAttribute('data-workload', workloadName.toLowerCase());
-
-      bar.innerHTML = `
-        <div class="workload-bar-name">${workloadName}</div>
-        <div class="workload-bar-progress">
-          <div class="workload-bar-fill" style="${fillStyle}"></div>
-        </div>
-        <div class="workload-bar-count">${completed}/${total}</div>
-        <div class="workload-bar-status">${parts.join('')}</div>
-      `;
-
-      workloadBars.appendChild(bar);
+  // Verify / Scan / Sync: pick the workloads, then start in the background
+  const dashDlg = document.getElementById('dashStageDialog');
+  let dashPick = null;
+  function openStageDialog(d, act) {
+    const items = DASH_WL.filter(w => d.wl[w]).map(w => {
+      const p = d.wl[w], s = dashStep(p);
+      const why = !p.Total ? 'no mappings' : !p.canStart ? `named "${p.Name}" in FLY, start it there` : act === 'PreScan' && w === 'TeamChat' ? 'FLY has no scan for Teams Chat' : s.running ? 'already running' : '';
+      const now = { new: 'not started', verify: 'verified', scan: 'scanned', sync: 'synced' }[s.step];
+      return { w, why, text: why || `${dNum(p.Total)} items, ${s.step === 'new' ? now : `${dNum(s.done)} ${now}`}${s.failed ? `, ${dNum(s.failed)} failed` : ''}`, step: s.step };
     });
+    dashPick = { d, act };
+    document.getElementById('dashStageTitle').textContent = `${act === 'PreScan' ? 'Scan' : act} ${d.name}`;
+    const syncedBefore = items.filter(i => !i.why).every(i => i.step === 'sync');
+    const radio = (v, t, h, on) => `<label class="dash-opt"><input type="radio" name="dashMode" value="${v}" ${on ? 'checked' : ''}><span><b>${t}</b><br>${h}</span></label>`;
+    document.getElementById('dashStageBody').innerHTML =
+      `<p>${{ Verify: 'Checks FLY can reach every source and destination. No data is moved.', PreScan: 'Scans the source for size and problems. No data is moved.', Sync: 'Copies data to the destination tenant.' }[act]}</p>` +
+      (act === 'Sync' ? radio('FullMigration', 'Full', 'Copies everything. Use it for the first sync.', !syncedBefore) + radio('IncrementalMigration', 'Incremental', 'Copies what has changed since the last sync.', syncedBefore) : '') +
+      '<h4>Workloads</h4>' + items.map(i =>
+        `<label class="dash-opt ${i.why ? 'dash-off' : ''}"><input type="checkbox" value="${i.w}" ${i.why ? 'disabled' : 'checked'}><span><b>${DASH_WL_LABEL[i.w]}</b> – ${dEsc(i.text)}</span></label>`).join('');
+    dashDlg.classList.remove('hidden');
+    syncStageButton();
+  }
+  const pickedWorkloads = () => [...dashDlg.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
+  function syncStageButton() {
+    const btn = document.getElementById('dashStageStart'), n = pickedWorkloads().length;
+    const stage = dashPick.act === 'Sync' ? dashDlg.querySelector('input[name=dashMode]:checked').value : dashPick.act;
+    btn.disabled = !n;
+    btn.textContent = `Start ${DASH_STAGE[stage].toLowerCase()}${n ? ` on ${n} workload${n > 1 ? 's' : ''}` : ''}`;
+    return stage;
+  }
+  async function startFromDialog() {
+    const { d } = dashPick, stage = syncStageButton(), workloads = pickedWorkloads();
+    if (!workloads.length) return;
+    dashDlg.classList.add('hidden');
+    dash.starting[d.key] = DASH_STAGE[stage].toLowerCase(); renderDash();
+    // The project's own spelling of the customer name, in case Settings differs in case
+    const prefix = d.wl[workloads[0]].Name.split(' - ')[0];
+    let r;
+    try { r = await window.electronAPI.startStage({ prefix, stage, workloads }); }
+    catch (e) { r = { success: false, started: [], notes: [e.message] }; }
+    delete dash.starting[d.key];
+    const started = r.started || [], missed = workloads.filter(w => !started.includes(w));
+    const names = l => l.map(w => DASH_WL_LABEL[w]).join(', ');
+    dash.messages.unshift({ ok: !missed.length, text: `${d.name}: ` +
+      (started.length ? `${DASH_STAGE[stage]} started for ${names(started)}.` : `${DASH_STAGE[stage]} was not started.`) +
+      (missed.length ? `${started.length ? ` Not started: ${names(missed)}.` : ''} ${(r.notes || []).join(' ') || 'See Logs for details.'}` : '') });
+    dash.messages = dash.messages.slice(0, 6);
+    renderDash();
+    if (started.length) scheduleDash(20 * 1000);   // give FLY a moment to queue the items
   }
 
-  // Initialize dashboard on load
-  if (workloadBars) {
-    loadCustomerDomains();
-  }
-
-  // Dashboard stat box click handlers
-  let currentStatData = {};
-
-  function showStatDetail(statType) {
-    const dialog = document.getElementById('statDetailDialog');
-    const title = document.getElementById('statDetailTitle');
-    const content = document.getElementById('statDetailContent');
-
-    let titleText = '';
-    let contentHTML = '';
-
-    switch(statType) {
-      case 'scope':
-        titleText = 'Items in Scope - Details';
-        contentHTML = `
-          <h3 style="margin-top: 0;">Breakdown by Workload</h3>
-          <table class="detail-table">
-            <thead>
-              <tr>
-                <th>Workload</th>
-                <th>Total Items</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><span class="workload-icon-inline">☁️</span> SharePoint</td>
-                <td>${currentStatData.sharepoint || 0}</td>
-                <td><span class="status-badge badge-ontrack">Active</span></td>
-              </tr>
-              <tr>
-                <td><span class="workload-icon-inline">📧</span> Exchange</td>
-                <td>${currentStatData.exchange || 0}</td>
-                <td><span class="status-badge badge-ontrack">Active</span></td>
-              </tr>
-              <tr>
-                <td><span class="workload-icon-inline">📁</span> OneDrive</td>
-                <td>${currentStatData.onedrive || 0}</td>
-                <td><span class="status-badge badge-ontrack">Active</span></td>
-              </tr>
-              <tr>
-                <td><span class="workload-icon-inline">👥</span> Teams</td>
-                <td>${currentStatData.teams || 0}</td>
-                <td><span class="status-badge badge-ontrack">Active</span></td>
-              </tr>
-            </tbody>
-          </table>
-        `;
-        break;
-
-      case 'completed':
-        titleText = 'Completed Items - Details';
-        contentHTML = `
-          <h3 style="margin-top: 0;">Recently Completed</h3>
-          <div class="detail-list">
-            ${generateCompletedItems()}
-          </div>
-          <div style="margin-top: 24px; padding: 16px; background: #e8f5e9; border-radius: 8px; border-left: 4px solid #28a745;">
-            <strong>Success Rate:</strong> ${currentStatData.completedPercent}% of total scope completed successfully
-          </div>
-        `;
-        break;
-
-      case 'inprogress':
-        titleText = 'In Progress - Details';
-        contentHTML = `
-          <h3 style="margin-top: 0;">Currently Migrating</h3>
-          <table class="detail-table">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Type</th>
-                <th>Progress</th>
-                <th>ETA</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${generateInProgressItems()}
-            </tbody>
-          </table>
-        `;
-        break;
-
-      case 'attention':
-        titleText = 'Needs Attention - Details';
-        contentHTML = `
-          <h3 style="margin-top: 0; color: #dc3545;">Items Requiring Attention</h3>
-
-          <div class="attention-section">
-            <h4 style="color: #c82333;">❌ Failed Items (${currentStatData.failed || 0})</h4>
-            <table class="detail-table">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Workload</th>
-                  <th>Error</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${generateFailedItems()}
-              </tbody>
-            </table>
-          </div>
-
-          <div class="attention-section" style="margin-top: 24px;">
-            <h4 style="color: #e65100;">⚠️ Warnings (${currentStatData.warnings || 0})</h4>
-            <table class="detail-table">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Workload</th>
-                  <th>Warning</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${generateWarningItems()}
-              </tbody>
-            </table>
-          </div>
-        `;
-        break;
-    }
-
-    title.textContent = titleText;
-    content.innerHTML = contentHTML;
-    dialog.classList.remove('hidden');
-  }
-
-  function generateCompletedItems() {
-    const items = currentStatData.completedItems && currentStatData.completedItems.length > 0
-      ? currentStatData.completedItems
-      : [
-          { Name: 'No completed items yet', Workload: '-', Status: '-' }
-        ];
-
-    return items.map(item => `
-      <div class="detail-item">
-        <div class="detail-item-header">
-          <strong>${item.Name || item.name}</strong>
-          <span class="detail-item-badge">${item.Workload || item.type}</span>
-        </div>
-        <div class="detail-item-meta">
-          <span>✅ ${item.Status || 'Completed'}</span>
-        </div>
-      </div>
-    `).join('');
-  }
-
-  function generateInProgressItems() {
-    const items = currentStatData.inProgressItems && currentStatData.inProgressItems.length > 0
-      ? currentStatData.inProgressItems.slice(0, 10)
-      : [];
-
-    if (items.length === 0) {
-      return '<tr><td colspan="4" style="text-align: center; color: var(--color-ink-muted);">No items currently in progress</td></tr>';
-    }
-
-    return items.map((item, idx) => `
-      <tr>
-        <td><strong>${item.Name || item.name}</strong></td>
-        <td>${item.Workload || item.type}</td>
-        <td>
-          <div class="inline-progress">
-            <div class="inline-progress-bar">
-              <div class="inline-progress-fill" style="width: ${(idx + 1) * 10 + 30}%"></div>
-            </div>
-            <span>${(idx + 1) * 10 + 30}%</span>
-          </div>
-        </td>
-        <td>Calculating...</td>
-      </tr>
-    `).join('');
-  }
-
-  function generateFailedItems() {
-    const items = currentStatData.failedItems && currentStatData.failedItems.length > 0
-      ? currentStatData.failedItems
-      : [];
-
-    if (items.length === 0) {
-      return '<tr><td colspan="4" style="text-align: center; color: #28a745;">✅ No failed items - all migrations successful!</td></tr>';
-    }
-
-    return items.map(item => `
-      <tr>
-        <td><strong>${item.Name || item.name}</strong></td>
-        <td>${item.Workload || item.workload}</td>
-        <td><span style="color: #dc3545;">${item.Error || item.error}</span></td>
-        <td><button class="btn btn-secondary btn-sm">Retry</button></td>
-      </tr>
-    `).join('');
-  }
-
-  function generateWarningItems() {
-    const items = currentStatData.warningItems && currentStatData.warningItems.length > 0
-      ? currentStatData.warningItems
-      : [];
-
-    if (items.length === 0) {
-      return '<tr><td colspan="4" style="text-align: center; color: #28a745;">✅ No warnings - all migrations clean!</td></tr>';
-    }
-
-    return items.map(item => `
-      <tr>
-        <td><strong>${item.Name || item.name}</strong></td>
-        <td>${item.Workload || item.workload}</td>
-        <td><span style="color: #e65100;">${item.Warning || item.warning}</span></td>
-        <td>${item.Status || item.status}</td>
-      </tr>
-    `).join('');
-  }
-
-  // Attach click handlers to stat boxes
-  document.addEventListener('click', (e) => {
-    const statBox = e.target.closest('.dashboard-stat-box');
-    if (statBox) {
-      const boxes = Array.from(document.querySelectorAll('.dashboard-stat-box'));
-      const index = boxes.indexOf(statBox);
-
-      const statTypes = ['scope', 'completed', 'inprogress', 'attention'];
-      if (index >= 0 && index < statTypes.length) {
-        showStatDetail(statTypes[index]);
-      }
+  dashDlg?.addEventListener('change', syncStageButton);
+  dashDlg?.addEventListener('click', e => { if (e.target === dashDlg) dashDlg.classList.add('hidden'); });
+  document.getElementById('dashStageCancel')?.addEventListener('click', () => dashDlg.classList.add('hidden'));
+  document.getElementById('dashStageStart')?.addEventListener('click', startFromDialog);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') dashDlg?.classList.add('hidden'); });
+  document.getElementById('dashSearch')?.addEventListener('input', e => { dash.search = e.target.value; renderDash(); });
+  document.getElementById('dashboardRefreshBtn')?.addEventListener('click', refreshDashboard);
+  document.getElementById('openMonitorBtn')?.addEventListener('click', () => switchView('avepoint-monitor'));
+  document.getElementById('openAvepointBtn')?.addEventListener('click', async () => {
+    const config = await window.electronAPI.getConfig();
+    if (config.success && config.config && config.config.PortalUrl) await window.electronAPI.openExternal(config.config.PortalUrl);
+    else alert('Portal URL not configured. Please set it in Settings > Config tab.');
+  });
+  document.getElementById('dashboardView')?.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.filter) { dash.filter = b.dataset.filter; renderDash(); }
+    else if (b.dataset.toggle) { const k = b.dataset.toggle; dash.open.has(k) ? dash.open.delete(k) : dash.open.add(k); renderDash(); }
+    else if (b.dataset.dismiss) { dash.messages.splice(Number(b.dataset.dismiss), 1); renderDash(); }
+    else if (b.dataset.act) { const d = dash.domains.find(x => x.key === b.dataset.key); if (d) openStageDialog(d, b.dataset.act); }
+    else if (b.dataset.fly) {
+      let origin = 'https://fly.avepointonlineservices.com';
+      try { origin = new URL(dash.portal).origin; } catch {}
+      window.electronAPI.openExternal(`${origin}/#/project/${b.dataset.fly}/mappings`);
     }
   });
-
-  // Close stat detail dialog
-  document.getElementById('closeStatDetailBtn')?.addEventListener('click', () => {
-    document.getElementById('statDetailDialog').classList.add('hidden');
-  });
-
-  // Close on overlay click
-  document.getElementById('statDetailDialog')?.addEventListener('click', (e) => {
-    if (e.target.classList.contains('dialog-overlay')) {
-      document.getElementById('statDetailDialog').classList.add('hidden');
-    }
-  });
+  window._homeRefresh = refreshDashboard;   // after Settings are saved
+  refreshDashboard();
 });
 
 // Pre-fill the Discovery Cache screen's SPO Admin URL with the same Settings value (or default)
@@ -2113,18 +1869,9 @@ function switchView(viewName) {
         loadConnectionsCustomers();
         fitConnectionsLog();
       } else if (viewName === 'dashboard') {
-        // Restart dashboard auto-refresh when returning to dashboard
-        const domain = dashboardDomainSelect?.value;
-        if (domain) {
-          startDashboardAutoRefresh();
-        }
+        if (window._homeShown) window._homeShown();
       }
     }
-  }
-
-  // Stop dashboard auto-refresh when navigating away from dashboard
-  if (viewName !== 'dashboard') {
-    stopDashboardAutoRefresh();
   }
 }
 
@@ -2524,7 +2271,7 @@ async function saveSettings() {
       closeSettings();
 
       // Reload customer data in all views that cache it
-      if (typeof loadCustomerDomains === 'function') loadCustomerDomains();
+      if (window._homeRefresh) window._homeRefresh();
       if (typeof loadMonitorProjects === 'function') loadMonitorProjects();
       if (typeof loadConnectionsCustomers === 'function') loadConnectionsCustomers();
     } else {

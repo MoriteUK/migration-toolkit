@@ -151,8 +151,81 @@ function executePowerShellScript(scriptName, args = []) {
   });
 }
 
+// Home dashboard status check. Runs every few minutes, so unlike other scripts it only writes a log
+// when it fails. Gives up after 3 minutes; a second request while one is running shares its result.
+let overviewRun = null;
+function getFlyOverview() {
+  if (overviewRun) return overviewRun;
+  overviewRun = new Promise((resolve) => {
+    const ps = spawn('pwsh.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+      path.join(PS_SCRIPT_PATH, 'Get-FlyOverview.ps1')], { cwd: PS_SCRIPT_PATH });
+    const out = [], err = [];
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; exec(`taskkill /PID ${ps.pid} /T /F`); }, 3 * 60 * 1000);
+    ps.stdout.on('data', d => out.push(d));
+    ps.stderr.on('data', d => err.push(d));
+    const fail = (error) => {
+      const log = openScriptLog('Get-FlyOverview.ps1');
+      log.write(`${error}\n\n${Buffer.concat(err)}\n`); log.end();
+      resolve({ success: false, error });
+    };
+    ps.on('error', e => { clearTimeout(timer); fail(e.message); });
+    ps.on('close', (code) => {
+      clearTimeout(timer);
+      if (timedOut) return fail('FLY did not answer within 3 minutes');
+      const text = Buffer.concat(err).toString().replace(/\x1b\[[0-9;]*m/g, '').trim();
+      if (code !== 0) return fail(text.split(/\r?\n/)[0] || `exit code ${code}`);
+      try {
+        const line = Buffer.concat(out).toString('utf8').trim().split(/\r?\n/).reverse().find(l => l.startsWith('{'));
+        resolve({ success: true, data: JSON.parse(line) });
+      } catch { fail('FLY returned something the toolkit could not read'); }
+    });
+  }).finally(() => { overviewRun = null; });
+  return overviewRun;
+}
+
+// Starts a stage from the Home dashboard in its own background pwsh (not currentPsProcess), so several
+// customers can be started back to back. The script only asks FLY to start; the jobs run at AvePoint.
+const STAGES = ['Verify', 'PreScan', 'FullMigration', 'IncrementalMigration'];
+const stagesStarting = new Set();
+function startStage({ prefix, stage, workloads } = {}) {
+  if (!prefix || !STAGES.includes(stage) || !Array.isArray(workloads) || !workloads.length) {
+    return { success: false, started: [], notes: ['Customer, stage and workloads are required.'] };
+  }
+  const key = String(prefix).toLowerCase();
+  if (stagesStarting.has(key)) return { success: false, started: [], notes: ['Another stage is still being started for this customer.'] };
+  stagesStarting.add(key);
+  return new Promise((resolve) => {
+    const args = ['-CustomerPrefix', prefix, '-Stage', stage, '-Workloads', workloads.join(',')];
+    const ps = spawn('pwsh.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+      path.join(PS_SCRIPT_PATH, 'Start-FlyMigrationStage.ps1'), ...args], { cwd: PS_SCRIPT_PATH });
+    const log = openScriptLog('Start-FlyMigrationStage.ps1');
+    log.write(`Args: ${args.join(' ')}\n\n`);
+    let all = '';
+    const add = d => { const t = d.toString(); all += t; log.write(t); };
+    ps.stdout.on('data', add);
+    ps.stderr.on('data', add);
+    const finish = (code, errMsg) => {
+      stagesStarting.delete(key);
+      log.write(`\n=== Exit code: ${code} ===\n`); log.end();
+      const clean = all.replace(/\x1b\[[0-9;]*m/g, '');
+      const started = [...clean.matchAll(/started for (\w+)\s*$/gm)].map(m => m[1]);
+      const notes = errMsg ? [errMsg] : clean.split(/\r?\n/).map(l => l.trim())
+        .filter(l => /skipp(ed|ing)|failed|not found|WARNING|Write-Error/i.test(l))
+        .filter(l => !/No projects found for/.test(l))
+        .map(l => l.replace(/^(WARNING:|Write-Error:)\s*/i, '').replace(/^[^\w[]+/, ''));
+      resolve({ success: started.length > 0, started, notes: [...new Set(notes)].slice(0, 6) });
+    };
+    ps.on('close', code => finish(code));
+    ps.on('error', e => finish(-1, e.message));
+  });
+}
+
 // Register IPC Handlers
 function registerIPCHandlers() {
+  ipcMain.handle('fly-overview', () => getFlyOverview());
+  ipcMain.handle('start-stage', (event, opts) => startStage(opts));
+
   ipcMain.handle('launch-script', async (event, scriptName, args = []) => {
     const launchLog = openScriptLog(`launch_${scriptName}`);
     try {

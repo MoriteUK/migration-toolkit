@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Migration Toolkit</title>
-  <link rel="stylesheet" href="src/styles/main.css?v=2.9.113">
+  <link rel="stylesheet" href="src/styles/main.css?v=2.9.297">
   <style>
     #avepointConnectionsView .form-card-compact                    { padding: 12px 16px; margin-bottom: 10px; }
     #avepointConnectionsView .form-card-compact .form-card-title   { margin-bottom: 8px; padding-bottom: 6px; }
@@ -266,61 +266,27 @@
 
       <!-- Dashboard View -->
       <div id="dashboardView" class="view-container">
-        <!-- Dashboard Header -->
-        <div class="dashboard-header">
+        <div class="dashboard-header dash-header">
           <div class="dashboard-title-group">
             <h1 class="dashboard-main-title">Migration overview</h1>
-            <p class="dashboard-subtitle" id="dashboardSubtitle">
-              <select class="domain-inline-select" id="dashboardDomainSelect" title="Select domain to view">
-                <option value="">Select migration...</option>
-              </select>
-            </p>
+            <p class="dashboard-subtitle" id="dashStatus" role="status"></p>
           </div>
           <div class="dashboard-actions">
-            <button type="button" class="btn btn-secondary" id="dashboardRefreshBtn">
-              🔄 Refresh
-            </button>
-            <button type="button" class="btn btn-primary" id="openAvepointBtn">
-              ↗ Open AvePoint Fly
-            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="dashboardRefreshBtn">🔄 Refresh</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="openMonitorBtn">📊 Open monitor</button>
+            <button type="button" class="btn btn-primary btn-sm" id="openAvepointBtn">↗ Open AvePoint Fly</button>
           </div>
         </div>
-
-        <!-- Dashboard Stats -->
-        <div class="dashboard-stats-row">
-          <div class="dashboard-stat-box">
-            <div class="stat-box-label">ITEMS IN SCOPE</div>
-            <div class="stat-box-value" id="statItemsInScope">-</div>
-            <div class="stat-box-detail" id="statItemsDetail">across 6 workloads</div>
-          </div>
-          <div class="dashboard-stat-box">
-            <div class="stat-box-label">COMPLETED</div>
-            <div class="stat-box-value" id="statCompleted">-</div>
-            <div class="stat-box-detail" id="statCompletedPercent">-% of scope</div>
-          </div>
-          <div class="dashboard-stat-box">
-            <div class="stat-box-label">IN PROGRESS</div>
-            <div class="stat-box-value" id="statInProgress">-</div>
-            <div class="stat-box-detail">actively migrating</div>
-          </div>
-          <div class="dashboard-stat-box dashboard-stat-attention">
-            <div class="stat-box-label">NEEDS ATTENTION</div>
-            <div class="stat-box-value" id="statNeedsAttention">-</div>
-            <div class="stat-box-detail" id="statAttentionDetail">- failed · - warnings</div>
-          </div>
+        <div id="dashMessages" role="status"></div>
+        <div class="dash-tools">
+          <div id="dashFilters" class="dash-filters"></div>
+          <input type="search" id="dashSearch" class="form-input form-input-compact" placeholder="Find a domain" aria-label="Find a domain">
         </div>
-
-        <!-- Progress by Workload -->
-        <div class="workload-progress-section">
-          <div class="workload-section-header">
-            <h2>Progress by workload</h2>
-            <button type="button" class="btn btn-secondary btn-sm" id="openMonitorBtn">
-              📊 Open monitor
-            </button>
-          </div>
-          <div class="workload-bars" id="workloadBars">
-            <!-- Workload bars will be dynamically generated here -->
-          </div>
+        <div class="dash-wrap">
+          <table class="dash-table">
+            <thead><tr><th>Domain</th><th>Up to</th><th>Run</th><th>Exchange</th><th>OneDrive</th><th>SharePoint</th><th>Teams</th><th>Teams Chat</th><th>Groups</th><th class="dash-num">Failed</th><th>Last activity</th></tr></thead>
+            <tbody id="dashBody"></tbody>
+          </table>
         </div>
       </div>
 
@@ -2404,19 +2370,14 @@
     </div>
   </div>
 
-  <!-- Stat Detail Dialog -->
-  <div class="dialog-overlay hidden" id="statDetailDialog">
-    <div class="dialog dialog-large">
-      <div class="dialog-header">
-        <span id="statDetailTitle">Details</span>
-      </div>
-      <div class="dialog-content">
-        <div id="statDetailContent">
-          <!-- Content will be dynamically populated -->
-        </div>
-      </div>
+  <!-- Home: choose workloads for Verify / Scan / Sync -->
+  <div class="dialog-overlay hidden" id="dashStageDialog">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dashStageTitle">
+      <div class="dialog-header"><span id="dashStageTitle"></span></div>
+      <div class="dialog-content" id="dashStageBody"></div>
       <div class="dialog-footer">
-        <button type="button" class="btn btn-primary" id="closeStatDetailBtn">Close</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="dashStageCancel">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="dashStageStart">Start</button>
       </div>
     </div>
   </div>

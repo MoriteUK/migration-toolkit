@@ -1,7 +1,14 @@
 {
-  "version": "2.9.296",
+  "version": "2.9.297",
   "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.297",
+      "date": "2026-12-16",
+      "changes": [
+        "Home is now a live overview of every domain in FLY: how far it has got, progress and failures for each workload, and last activity. Verify, Scan and Sync (full or incremental) can be started from each row, after choosing the workloads. It refreshes every 10 minutes, or every 3 while something is running."
+      ]
+    },
     {
       "version": "2.9.296",
       "date": "2026-12-16",
