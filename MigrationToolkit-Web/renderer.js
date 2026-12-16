@@ -641,49 +641,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  // Helper function to add empty customer row
-  function addEmptyCustomerRow() {
-    const tbody = document.getElementById('customerTableBody');
-    const newRow = document.createElement('tr');
-
-    const td1 = document.createElement('td');
-    const td2 = document.createElement('td');
-    const td3 = document.createElement('td');
-    const td4 = document.createElement('td');
-
-    const input1 = document.createElement('input');
-    input1.type = 'text';
-    input1.className = 'form-input form-input-compact customer-prefix';
-    input1.placeholder = 'Project prefix';
-
-    const input2 = document.createElement('input');
-    input2.type = 'text';
-    input2.className = 'form-input form-input-compact customer-account';
-    input2.placeholder = 'account@domain.onmicrosoft.com';
-
-    const input3 = document.createElement('input');
-    input3.type = 'text';
-    input3.className = 'form-input form-input-compact customer-domain';
-    input3.placeholder = 'e.g. mbufara';
-
-    const input4 = document.createElement('input');
-    input4.type = 'text';
-    input4.className = 'form-input form-input-compact customer-spo';
-    input4.placeholder = 'https://tenant-admin.sharepoint.com';
-
-    td1.appendChild(input1);
-    td2.appendChild(input2);
-    td3.appendChild(input3);
-    td4.appendChild(input4);
-
-    newRow.appendChild(td1);
-    newRow.appendChild(td2);
-    newRow.appendChild(td3);
-    newRow.appendChild(td4);
-
-    tbody.appendChild(newRow);
-  }
-
   // Auto-populate domain and SPO from account name (e.g. admin@contoso.onmicrosoft.com → contoso)
   function autoFillCustomerRow(accountInput) {
     const row = accountInput.closest('tr');
@@ -704,16 +661,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (e.target.classList.contains('customer-account')) autoFillCustomerRow(e.target);
   });
 
-  // Add/Remove customer rows
+  // Add customer row (each row has its own Delete button, see addCustomerRow)
   document.getElementById('addCustomerBtn')?.addEventListener('click', () => {
-    addEmptyCustomerRow();
-  });
-
-  document.getElementById('removeCustomerBtn')?.addEventListener('click', () => {
-    const tbody = document.getElementById('customerTableBody');
-    if (tbody.rows.length > 1) {
-      tbody.deleteRow(tbody.rows.length - 1);
-    }
+    addCustomerRow().querySelector('.customer-prefix').focus();
   });
 
   // Close button
@@ -2232,6 +2182,47 @@ async function installUpdate() {
   }
 }
 
+// Add a row to the Settings > Customer grid. Delete only marks the row (Undo brings it back);
+// saveSettings leaves marked rows out, so Cancel keeps everything as it was.
+function addCustomerRow(customer = {}) {
+  const row = document.createElement('tr');
+  const fields = [
+    ['customer-prefix',  customer.Prefix,             'Project prefix'],
+    ['customer-account', customer.AccountName,        'account@domain.onmicrosoft.com'],
+    ['customer-domain',  customer.Domain,             'e.g. mbufara'],
+    ['customer-spo',     customer.SharePointAdminUrl, 'https://tenant-admin.sharepoint.com']
+  ];
+  const inputs = fields.map(([cls, value, placeholder]) => {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = `form-input form-input-compact ${cls}`;
+    input.value = value || '';
+    input.placeholder = placeholder;
+    row.insertCell().appendChild(input);
+    return input;
+  });
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  const setDeleted = (deleted) => {
+    row.classList.toggle('customer-deleted', deleted);
+    inputs.forEach(i => { i.disabled = deleted; });
+    btn.className = `btn btn-xs ${deleted ? 'btn-secondary' : 'btn-danger'}`;
+    btn.textContent = deleted ? 'Undo' : 'Delete';
+    btn.title = deleted ? 'Keep this customer' : 'Delete this customer when you click Save All';
+    btn.setAttribute('aria-label', `${btn.textContent} ${inputs[0].value.trim() || 'row'}`);
+  };
+  btn.addEventListener('click', () => {
+    if (inputs.every(i => !i.value.trim())) { row.remove(); return; }  // nothing typed, nothing to undo
+    setDeleted(!row.classList.contains('customer-deleted'));
+  });
+  setDeleted(false);
+  row.insertCell().appendChild(btn);
+
+  document.getElementById('customerTableBody').appendChild(row);
+  return row;
+}
+
 // Open settings dialog
 async function openSettings() {
   try {
@@ -2264,56 +2255,9 @@ async function openSettings() {
       const customerTableBody = document.getElementById('customerTableBody');
       customerTableBody.innerHTML = '';
 
-      if (result.config.Customers && result.config.Customers.length > 0) {
-        result.config.Customers.forEach(customer => {
-          const row = document.createElement('tr');
-
-          // Create table cells
-          const td1 = document.createElement('td');
-          const td2 = document.createElement('td');
-          const td3 = document.createElement('td');
-          const td4 = document.createElement('td');
-
-          const input1 = document.createElement('input');
-          input1.type = 'text';
-          input1.className = 'form-input form-input-compact customer-prefix';
-          input1.value = customer.Prefix || '';
-          input1.placeholder = 'Project prefix';
-
-          const input2 = document.createElement('input');
-          input2.type = 'text';
-          input2.className = 'form-input form-input-compact customer-account';
-          input2.value = customer.AccountName || '';
-          input2.placeholder = 'account@domain.onmicrosoft.com';
-
-          const input3 = document.createElement('input');
-          input3.type = 'text';
-          input3.className = 'form-input form-input-compact customer-domain';
-          input3.value = customer.Domain || '';
-          input3.placeholder = 'e.g. mbufara';
-
-          const input4 = document.createElement('input');
-          input4.type = 'text';
-          input4.className = 'form-input form-input-compact customer-spo';
-          input4.value = customer.SharePointAdminUrl || '';
-          input4.placeholder = 'https://tenant-admin.sharepoint.com';
-
-          td1.appendChild(input1);
-          td2.appendChild(input2);
-          td3.appendChild(input3);
-          td4.appendChild(input4);
-
-          row.appendChild(td1);
-          row.appendChild(td2);
-          row.appendChild(td3);
-          row.appendChild(td4);
-
-          customerTableBody.appendChild(row);
-        });
-      } else {
-        // Add one empty row
-        addEmptyCustomerRow();
-      }
+      const customers = result.config.Customers || [];
+      customers.forEach(addCustomerRow);
+      if (!customers.length) addCustomerRow();
     }
 
     document.getElementById('settingsDialog').classList.remove('hidden');
@@ -2347,7 +2291,7 @@ async function saveSettings() {
     const tenantsFilePath = document.getElementById('tenantsFilePath').value.trim();
 
     // Collect customer data from table
-    const customerRows = document.querySelectorAll('#customerTableBody tr');
+    const customerRows = document.querySelectorAll('#customerTableBody tr:not(.customer-deleted)');
     const customers = [];
 
     customerRows.forEach(row => {

@@ -1,7 +1,14 @@
 {
-  "version": "2.9.298",
+  "version": "2.9.299",
   "releaseDate": "2026-12-16",
   "changelog": [
+    {
+      "version": "2.9.299",
+      "date": "2026-12-16",
+      "changes": [
+        "Settings > Customer: every entry now has its own Delete button, replacing Remove Row (which could only take off the last one). Delete crosses the entry out and becomes Undo; it is removed when you click Save All. Nothing in FLY is changed."
+      ]
+    },
     {
       "version": "2.9.298",
       "date": "2026-12-16",

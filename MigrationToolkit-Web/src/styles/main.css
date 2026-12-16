@@ -1136,6 +1136,15 @@ body {
   border-bottom: none;
 }
 
+.settings-table td .btn {
+  white-space: nowrap;
+}
+
+.settings-table tr.customer-deleted input {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
 /* Workload Settings */
 .workload-settings {
   display: flex;

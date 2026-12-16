@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Migration Toolkit</title>
-  <link rel="stylesheet" href="src/styles/main.css?v=2.9.298">
+  <link rel="stylesheet" href="src/styles/main.css?v=2.9.299">
   <style>
     #avepointConnectionsView .form-card-compact                    { padding: 12px 16px; margin-bottom: 10px; }
     #avepointConnectionsView .form-card-compact .form-card-title   { margin-bottom: 8px; padding-bottom: 6px; }
@@ -2505,11 +2505,10 @@
 
         <!-- Customer Tab -->
         <div class="settings-tab-content hidden" id="customerTab">
-          <p class="form-help">Customer Prefix is the project name prefix. Account Name auto-fills the connection details in Migration Mappings.</p>
+          <p class="form-help">Customer Prefix is the project name prefix. Account Name auto-fills the connection details in Migration Mappings. Delete takes effect when you click Save All, and changes nothing in FLY.</p>
 
           <div class="form-actions" style="margin-bottom: 16px;">
             <button type="button" class="btn btn-secondary btn-sm" id="addCustomerBtn">+ Add Row</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="removeCustomerBtn">- Remove Row</button>
           </div>
 
           <div class="customer-grid">
@@ -2520,16 +2519,10 @@
                   <th>Account Name</th>
                   <th>Domain Name</th>
                   <th>SharePoint Admin URL</th>
+                  <th aria-label="Delete"></th>
                 </tr>
               </thead>
-              <tbody id="customerTableBody">
-                <tr>
-                  <td><input type="text" class="form-input form-input-compact customer-prefix" placeholder="Project prefix"></td>
-                  <td><input type="text" class="form-input form-input-compact customer-account" placeholder="account@domain.onmicrosoft.com"></td>
-                  <td><input type="text" class="form-input form-input-compact customer-domain" placeholder="e.g. mbufara"></td>
-                  <td><input type="text" class="form-input form-input-compact customer-spo" placeholder="https://tenant-admin.sharepoint.com"></td>
-                </tr>
-              </tbody>
+              <tbody id="customerTableBody"></tbody>
             </table>
           </div>
         </div>
