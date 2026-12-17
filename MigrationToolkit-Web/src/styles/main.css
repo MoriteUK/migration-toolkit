@@ -2029,3 +2029,15 @@ textarea.form-input-compact {
 .jobs-tracked-title .jobs-link { text-transform: none; letter-spacing: 0; margin-left: 8px; }
 .jobs-row .who { text-align: left; }
 #jobsDetailSearch { width: 180px; }
+
+/* Migration › Device Tenant Move */
+#deviceMoveView .form-card + .form-card { margin-top: 12px; }
+.dm-grid    { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 4px 16px; margin-top: 8px; }
+.dm-muted   { font-weight: 400; color: #6b7280; }
+.dm-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dm-checks  { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 4px 16px; margin: 8px 0; }
+.dm-result  { margin-top: 10px; padding: 8px 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; }
+.dm-result.hidden { display: none; }
+.dm-cmd     { display: flex; align-items: baseline; gap: 10px; font-size: 12px; padding: 3px 0; }
+.dm-cmd > span { flex: 0 0 120px; color: #6b7280; }
+.dm-cmd > code { flex: 1; min-width: 0; word-break: break-all; font-size: 11.5px; color: #111827; }

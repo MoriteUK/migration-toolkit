@@ -65,6 +65,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Open a file or folder with its default handler
   openPath: (filePath) => ipcRenderer.invoke('open-path', filePath),
 
+  // Device Tenant Move: { folder, output } - script folder and default output folder
+  deviceMigrationPaths: () => ipcRenderer.invoke('device-migration-paths'),
+
   // { started, current } toolkit version of the running main process vs version.json on disk
   appBuild: () => ipcRenderer.invoke('app-build')
 });

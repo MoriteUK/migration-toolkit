@@ -732,6 +732,13 @@ function registerIPCHandlers() {
   // Open a file or folder with its default handler (brief PDF / output folder)
   ipcMain.handle('app-build', async () => ({ started: STARTED_VERSION, current: readToolkitVersion() }));
 
+  // Device Tenant Move: where its scripts live, and a default output folder outside the toolkit
+  // (map files hold tenant user data and must never land in the repo)
+  ipcMain.handle('device-migration-paths', async () => ({
+    folder: path.join(PS_SCRIPT_PATH, 'DeviceMigration'),
+    output: path.join(app.getPath('documents'), 'TenantDeviceMigration')
+  }));
+
   ipcMain.handle('open-path', async (event, filePath) => {
     const { shell } = require('electron');
     const error = await shell.openPath(filePath);

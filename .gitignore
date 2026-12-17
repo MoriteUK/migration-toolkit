@@ -50,3 +50,10 @@ VGMigrations/Assessment/Cache/
 
 # Customer data exports (mailbox access groups etc.)
 VGMigrations/*-MailboxAccessGroups_*.csv
+
+# Device tenant migration: bulk-enrolment join packages are secrets, maps and outputs hold tenant user data
+*.ppkg
+*.intunewin
+MigrationMap.json
+MigrationOutput/
+VGMigrations/DeviceMigration/Output/

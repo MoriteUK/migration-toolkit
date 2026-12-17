@@ -99,6 +99,9 @@
             <button type="button" class="sidebar-subitem" data-view="migration-new-dgs">
               <span class="sidebar-sublabel">Create Target DLs</span>
             </button>
+            <button type="button" class="sidebar-subitem" data-view="migration-device-move">
+              <span class="sidebar-sublabel">Device Tenant Move</span>
+            </button>
           </div>
 
           <!-- AvePoint Steps - Expandable -->
@@ -1132,6 +1135,141 @@
         <div class="log-section hidden" id="newDgsLog">
           <h3 class="form-card-title">Output</h3>
           <div class="log-output" id="newDgsLogOutput"></div>
+        </div>
+      </div>
+
+      <!-- Migration - Device Tenant Move (VGMigrations\DeviceMigration) -->
+      <div id="deviceMoveView" class="view-container hidden">
+        <h2 class="view-title">Device Tenant Move</h2>
+
+        <div class="form-card form-card-compact">
+          <p class="form-help" style="margin-top:0;">Moves Entra-joined Windows laptops from the source tenant to the target tenant without a rebuild. Each user's profile stays where it is and is handed to their target account, so they sign in to the same desktop. Hybrid and AD-joined devices are not supported. <strong>Not yet tested on a real device: pilot on a VM with a snapshot first.</strong></p>
+          <div class="dm-actions">
+            <button type="button" class="btn btn-secondary btn-xs" id="dmReadmeBtn">Open README</button>
+            <button type="button" class="btn btn-secondary btn-xs" id="dmSamplesBtn">Sample CSVs</button>
+          </div>
+        </div>
+
+        <div class="form-card form-card-compact">
+          <h3 class="form-card-title">1. Build the migration map</h3>
+          <p class="form-help">Checks each device in the source tenant, looks every user up in both tenants and writes <code>MigrationMap.json</code> plus readiness reports. You are asked to sign in to the source tenant, then the target. Read-only unless you tick the group option.</p>
+          <div class="dm-grid">
+            <div class="form-group">
+              <label class="form-label">Device CSV <span class="dm-muted">(column DeviceName)</span></label>
+              <div class="input-with-button">
+                <input type="text" class="form-input form-input-compact dm-keep" id="dmDeviceCsv" placeholder="Wave1-Devices.csv">
+                <button type="button" class="btn btn-secondary btn-compact">Browse</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">User map CSV <span class="dm-muted">(columns SourceUPN, TargetUPN)</span></label>
+              <div class="input-with-button">
+                <input type="text" class="form-input form-input-compact dm-keep" id="dmUserMapCsv" placeholder="UserMap.csv">
+                <button type="button" class="btn btn-secondary btn-compact">Browse</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Source tenant</label>
+              <input type="text" class="form-input form-input-compact dm-keep" id="dmSourceTenant" placeholder="source.onmicrosoft.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Target tenant</label>
+              <input type="text" class="form-input form-input-compact dm-keep" id="dmTargetTenant" placeholder="target.onmicrosoft.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Output folder <span class="dm-muted">(holds user data: keep it out of the toolkit folder)</span></label>
+              <div class="input-with-button">
+                <input type="text" class="form-input form-input-compact dm-keep" id="dmOutputFolder">
+                <button type="button" class="btn btn-secondary btn-compact" data-folder="true">Browse</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Deployment group in source <span class="dm-muted">(optional, assigned group)</span></label>
+              <input type="text" class="form-input form-input-compact dm-keep" id="dmDeployGroup" placeholder="SG-TenantMigration-Wave1">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Warn if not signed in for (days)</label>
+              <input type="number" class="form-input form-input-compact dm-keep" id="dmStaleDays" value="14" min="1" max="365" style="max-width:100px;">
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:6px;">
+            <label class="form-checkbox">
+              <input type="checkbox" id="dmMapCommit">
+              <span>Add the ready devices to the deployment group (otherwise the report only says what it would add)</span>
+            </label>
+          </div>
+          <div class="form-actions dm-actions">
+            <button type="button" class="btn btn-primary btn-xs" id="dmMapBtn">▶ Build map</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-dmopen="output">Open output folder</button>
+          </div>
+        </div>
+
+        <div class="form-card form-card-compact">
+          <h3 class="form-card-title">2. Build the Intune package</h3>
+          <p class="form-help">Puts the device script, the map and the join package into a Win32 app for source Intune. When a device installs it, the app stages itself and runs the move at the time below (and at every startup until it completes). The <code>.ppkg</code> is a bulk enrolment token for the target tenant: treat it as a secret.</p>
+          <div class="dm-grid">
+            <div class="form-group">
+              <label class="form-label">MigrationMap.json</label>
+              <div class="input-with-button">
+                <input type="text" class="form-input form-input-compact dm-keep" id="dmMapPath">
+                <button type="button" class="btn btn-secondary btn-compact" data-extensions="json">Browse</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Target join package <span class="dm-muted">(TargetJoin.ppkg, from Windows Configuration Designer)</span></label>
+              <div class="input-with-button">
+                <input type="text" class="form-input form-input-compact dm-keep" id="dmPpkg">
+                <button type="button" class="btn btn-secondary btn-compact" data-extensions="ppkg">Browse</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Migrate from <span class="dm-muted">(device local time; blank = straight away)</span></label>
+              <input type="datetime-local" class="form-input form-input-compact dm-keep" id="dmNotBefore" style="max-width:220px;">
+            </div>
+            <div class="form-group">
+              <label class="form-label">IntuneWinAppUtil.exe <span class="dm-muted">(optional, builds the .intunewin)</span></label>
+              <div class="input-with-button">
+                <input type="text" class="form-input form-input-compact dm-keep" id="dmIntuneWinUtil">
+                <button type="button" class="btn btn-secondary btn-compact" data-extensions="exe">Browse</button>
+              </div>
+            </div>
+          </div>
+          <div class="dm-checks">
+            <label class="form-checkbox"><input type="checkbox" class="dm-keep" id="dmRestartIfInUse" checked><span>If the user is signed in, restart with a 10-minute warning</span></label>
+            <label class="form-checkbox"><input type="checkbox" class="dm-keep" id="dmReboot" checked><span>Restart when the move finishes</span></label>
+            <label class="form-checkbox"><input type="checkbox" class="dm-keep" id="dmGrantLocalAdmin"><span>Make the target user a local admin</span></label>
+            <label class="form-checkbox"><input type="checkbox" class="dm-keep" id="dmSkipAppReset"><span>Don't reset Office, Outlook, Teams and OneDrive sign-in</span></label>
+          </div>
+          <div class="form-actions dm-actions">
+            <button type="button" class="btn btn-primary btn-xs" id="dmPackageBtn">▶ Build package</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-dmopen="output">Open output folder</button>
+          </div>
+          <div id="dmPackageResult" class="dm-result hidden">
+            <div class="dm-cmd"><span>Install command</span><code id="dmInstallCmd"></code><button type="button" class="jobs-link" data-dmcopy="dmInstallCmd">copy</button></div>
+            <div class="dm-cmd"><span>Uninstall command</span><code id="dmUninstallCmd"></code><button type="button" class="jobs-link" data-dmcopy="dmUninstallCmd">copy</button></div>
+            <p class="form-help" style="margin:6px 0 0;">Install behaviour System. Detection: custom script <code>Detect-DeviceMigration.ps1</code> from the output folder. Assign as Required to the wave group. Every setting is in <code>Intune-AppSettings.txt</code>.</p>
+          </div>
+        </div>
+
+        <div class="form-card form-card-compact">
+          <h3 class="form-card-title">3. Check a device</h3>
+          <p class="form-help">Run the device checks on <strong>this PC</strong> in an elevated window, using the map and package above. Neither button changes anything.</p>
+          <div class="dm-actions">
+            <button type="button" class="btn btn-secondary btn-xs" data-dmlocal="Preflight">Preflight this PC</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-dmlocal="ExecuteDryRun">Execute dry run on this PC</button>
+          </div>
+          <p class="form-help" style="margin-top:10px;">To move one device by hand (war room, no Intune), copy the device script, <code>MigrationMap.json</code> and the <code>.ppkg</code> to it, open a SYSTEM shell (<code>psexec -s -i powershell.exe</code>) in that folder, sign every user out and run:</p>
+          <div class="dm-result">
+            <div class="dm-cmd"><span>Preflight</span><code id="dmCmdPreflight"></code><button type="button" class="jobs-link" data-dmcopy="dmCmdPreflight">copy</button></div>
+            <div class="dm-cmd"><span>Dry run</span><code id="dmCmdDry"></code><button type="button" class="jobs-link" data-dmcopy="dmCmdDry">copy</button></div>
+            <div class="dm-cmd"><span>Move it</span><code id="dmCmdCommit"></code><button type="button" class="jobs-link" data-dmcopy="dmCmdCommit">copy</button></div>
+          </div>
+          <p class="form-help" style="margin-top:6px;">On the device: logs in <code>C:\ProgramData\TenantMigration\Logs</code>, backups for rollback in <code>C:\ProgramData\TenantMigration\Backup</code>. Make sure it has a working local admin (LAPS) first: once it leaves the source tenant nobody can sign in with a work account until the target join succeeds.</p>
+        </div>
+
+        <div class="log-section hidden" id="dmLog">
+          <h3 class="form-card-title">Output</h3>
+          <div class="log-output" id="dmLogOutput"></div>
         </div>
       </div>
 

@@ -1,7 +1,14 @@
 {
-  "version": "2.9.301",
+  "version": "2.9.302",
   "releaseDate": "2026-12-17",
   "changelog": [
+    {
+      "version": "2.9.302",
+      "date": "2026-12-17",
+      "changes": [
+        "New: Migration > Device Tenant Move. Moves Entra-joined laptops to the target tenant without a rebuild, keeping each user's profile (no PSP needed). It builds the migration map (checks devices and users in both tenants), builds the Intune Win32 package with its install command and detection script, and runs Preflight or an Execute dry run on this PC. Scripts are in VGMigrations\\DeviceMigration. Not yet tested on a real device: pilot on a VM first."
+      ]
+    },
     {
       "version": "2.9.301",
       "date": "2026-12-17",

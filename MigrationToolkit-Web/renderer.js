@@ -1909,6 +1909,7 @@ function switchView(viewName) {
     'post-migration-enable-ca': 'postMigrationEnableCaView',
     'migration-new-dgs': 'migrationNewDgsView',
     'migration-update-dg-domain': 'migrationUpdateDgDomainView',
+    'migration-device-move': 'deviceMoveView',
     'misc-add-dg-members': 'miscAddDgMembersView',
     'misc-dl-external-senders': 'miscDLExternalSendersView',
     // Domain Removal sub-views
@@ -4600,4 +4601,142 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+});
+
+// ── Migration › Device Tenant Move (VGMigrations\DeviceMigration) ─────────────────────────────
+// 1. New-TenantMigrationMap.ps1 (streams)  2. New-DeviceMigrationPackage.ps1 (streams)
+// 3. Start-DeviceMigrationLocal.ps1 (own elevated window, never -Commit) + war-room commands
+document.addEventListener('DOMContentLoaded', () => {
+  const view = document.getElementById('deviceMoveView');
+  if (!view) return;
+  const $ = id => document.getElementById(id);
+  const val = id => $(id).value.trim();
+  const SCRIPT = n => `DeviceMigration\\${n}`;
+  const runBtns = [$('dmMapBtn'), $('dmPackageBtn')];
+  let paths = { folder: '', output: '' };
+
+  // Fields are remembered between sessions (a wave takes several days)
+  const keep = [...view.querySelectorAll('.dm-keep')];
+  for (const el of keep) {
+    const v = localStorage.getItem(`dm.${el.id}`);
+    if (v !== null) { if (el.type === 'checkbox') el.checked = v === '1'; else el.value = v; }
+    el.addEventListener('change', () => { localStorage.setItem(`dm.${el.id}`, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value); drawCommands(); });
+    el.addEventListener('input', drawCommands);
+  }
+  const setVal = (id, v) => { $(id).value = v; localStorage.setItem(`dm.${id}`, v); };
+  const mapInOutput = () => val('dmOutputFolder') ? `${val('dmOutputFolder').replace(/[\\/]+$/, '')}\\MigrationMap.json` : '';
+  $('dmOutputFolder').addEventListener('change', () => { if (!val('dmMapPath') || /\\MigrationMap\.json$/i.test(val('dmMapPath'))) setVal('dmMapPath', mapInOutput()); });
+
+  window.electronAPI.deviceMigrationPaths?.().then(p => {
+    paths = p || paths;
+    if (!val('dmOutputFolder') && paths.output) setVal('dmOutputFolder', paths.output);
+    if (!val('dmMapPath')) setVal('dmMapPath', mapInOutput());
+  }).catch(() => {});
+
+  // The output holds tenant user data, so it must never sit inside the toolkit (the repo is public)
+  function outputInsideToolkit() {
+    const toolkit = paths.folder ? paths.folder.replace(/[\\/]DeviceMigration$/i, '').toLowerCase() : '';
+    const out = val('dmOutputFolder').toLowerCase().replace(/[\\/]+$/, '');
+    return toolkit && (out === toolkit || out.startsWith(toolkit + '\\'));
+  }
+
+  function switches() {
+    const s = [];
+    if ($('dmRestartIfInUse').checked) s.push('-RestartIfInUse');
+    if ($('dmGrantLocalAdmin').checked) s.push('-GrantLocalAdmin');
+    if ($('dmSkipAppReset').checked) s.push('-SkipAppReset');
+    if ($('dmReboot').checked) s.push('-Reboot');
+    return s;
+  }
+  function drawCommands() {
+    const base = '.\\Invoke-DeviceTenantMigration.ps1';
+    const opts = switches().filter(s => s !== '-RestartIfInUse' && s !== '-Reboot');
+    $('dmCmdPreflight').textContent = base;
+    $('dmCmdDry').textContent = [base, '-Mode Execute', ...opts].join(' ');
+    $('dmCmdCommit').textContent = [base, '-Mode Execute', ...opts, ...($('dmReboot').checked ? ['-Reboot'] : []), '-Commit'].join(' ');
+  }
+  drawCommands();
+
+  async function run(btn, script, args) {
+    const log = $('dmLogOutput');
+    $('dmLog').classList.remove('hidden');
+    log.textContent = '';
+    let all = '';
+    const label = btn.textContent;
+    runBtns.forEach(b => { b.disabled = true; });
+    btn.textContent = 'Running…';
+    window.electronAPI.onPsOutput(text => { all += text; log.textContent += text; log.scrollTop = log.scrollHeight; });
+    try {
+      const r = await runStreamingScript(SCRIPT(script), args);
+      log.textContent += r.success ? '\n✓ Done\n' : `\n✗ Failed (exit ${r.code ?? r.error})\n`;
+      return { ...r, text: all };
+    } catch (err) {
+      log.textContent += `\nError: ${err.message || err}\n`;
+      return { success: false, text: all };
+    } finally {
+      window.electronAPI.offPsOutput();
+      runBtns.forEach(b => { b.disabled = false; });
+      btn.textContent = label;
+      log.scrollTop = log.scrollHeight;
+    }
+  }
+
+  $('dmMapBtn').addEventListener('click', async () => {
+    const need = [['dmDeviceCsv', 'Device CSV'], ['dmUserMapCsv', 'User map CSV'], ['dmSourceTenant', 'Source tenant'], ['dmTargetTenant', 'Target tenant'], ['dmOutputFolder', 'Output folder']]
+      .filter(([id]) => !val(id)).map(([, n]) => n);
+    if (need.length) return alert(`Fill in: ${need.join(', ')}.`);
+    if (outputInsideToolkit()) return alert('Pick an output folder outside the toolkit folder. The map and reports hold user data and the toolkit folder is published to GitHub.');
+    if ($('dmMapCommit').checked && !val('dmDeployGroup')) return alert('Enter the deployment group name, or untick "Add the ready devices to the deployment group".');
+    if ($('dmMapCommit').checked && !confirm(`Add every device that isn't blocked to "${val('dmDeployGroup')}" in ${val('dmSourceTenant')}?\n\nIf the Intune package is already assigned to that group, those devices will start migrating at the scheduled time.`)) return;
+    const args = ['-DeviceCsv', val('dmDeviceCsv'), '-UserMapCsv', val('dmUserMapCsv'), '-SourceTenant', val('dmSourceTenant'),
+      '-TargetTenant', val('dmTargetTenant'), '-OutputFolder', val('dmOutputFolder'), '-StaleDays', String(parseInt(val('dmStaleDays'), 10) || 14)];
+    if (val('dmDeployGroup')) args.push('-DeployGroupName', val('dmDeployGroup'));
+    if ($('dmMapCommit').checked) args.push('-Commit');
+    const r = await run($('dmMapBtn'), 'New-TenantMigrationMap.ps1', args);
+    if (r.success) setVal('dmMapPath', mapInOutput());
+  });
+
+  $('dmPackageBtn').addEventListener('click', async () => {
+    const need = [['dmMapPath', 'MigrationMap.json'], ['dmPpkg', 'Target join package'], ['dmOutputFolder', 'Output folder (step 1)']]
+      .filter(([id]) => !val(id)).map(([, n]) => n);
+    if (need.length) return alert(`Fill in: ${need.join(', ')}.`);
+    if (outputInsideToolkit()) return alert('Pick an output folder outside the toolkit folder. The package holds the join token and the toolkit folder is published to GitHub.');
+    const args = ['-MapPath', val('dmMapPath'), '-PackagePath', val('dmPpkg'), '-OutputFolder', val('dmOutputFolder'), ...switches()];
+    if (val('dmNotBefore')) args.push('-NotBefore', val('dmNotBefore').replace('T', ' '));
+    if (val('dmIntuneWinUtil')) args.push('-IntuneWinAppUtil', val('dmIntuneWinUtil'));
+    $('dmPackageResult').classList.add('hidden');
+    const r = await run($('dmPackageBtn'), 'New-DeviceMigrationPackage.ps1', args);
+    const line = k => (r.text.match(new RegExp(`^${k}: (.+)$`, 'm')) || [])[1]?.trim() || '';
+    if (r.success && line('INSTALL_COMMAND')) {
+      $('dmInstallCmd').textContent = line('INSTALL_COMMAND');
+      $('dmUninstallCmd').textContent = line('UNINSTALL_COMMAND');
+      $('dmPackageResult').classList.remove('hidden');
+    }
+  });
+
+  view.addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.dmcopy) {
+      try { await navigator.clipboard.writeText($(b.dataset.dmcopy).textContent); b.textContent = 'copied'; }
+      catch { b.textContent = 'copy failed'; }
+      setTimeout(() => { b.textContent = 'copy'; }, 1500);
+    }
+    else if (b.dataset.dmopen) {
+      if (!val('dmOutputFolder')) return alert('Set the output folder first.');
+      const r = await window.electronAPI.openPath(val('dmOutputFolder'));
+      if (r && !r.success) alert(`Couldn't open ${val('dmOutputFolder')}: ${r.error}\n\nIt is created when the map is first built.`);
+    }
+    else if (b.id === 'dmReadmeBtn' || b.id === 'dmSamplesBtn') {
+      if (!paths.folder) return alert('The Migration Toolkit has been updated. Close the app completely and reopen it.');
+      window.electronAPI.openPath(b.id === 'dmReadmeBtn' ? `${paths.folder}\\README.md` : paths.folder);
+    }
+    else if (b.dataset.dmlocal) {
+      if (!val('dmMapPath')) return alert('Set MigrationMap.json in step 2 first.');
+      const args = ['-Mode', b.dataset.dmlocal, '-MapPath', val('dmMapPath')];
+      if (val('dmPpkg')) args.push('-PackagePath', val('dmPpkg'));
+      const r = await window.electronAPI.launchScript(SCRIPT('Start-DeviceMigrationLocal.ps1'), args);
+      if (r && !r.success) alert(`Couldn't open the window: ${r.error}`);
+    }
+  });
 });
