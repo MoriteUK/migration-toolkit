@@ -1143,7 +1143,7 @@
         <h2 class="view-title">Device Tenant Move</h2>
 
         <div class="form-card form-card-compact">
-          <p class="form-help" style="margin-top:0;">Moves Entra-joined Windows laptops from the source tenant to the target tenant without a rebuild. Each user's profile stays where it is and is handed to their target account, so they sign in to the same desktop. Hybrid and AD-joined devices are not supported. <strong>Not yet tested on a real device: pilot on a VM with a snapshot first.</strong></p>
+          <p class="form-help">Moves Entra-joined Windows laptops from the source tenant to the target tenant without a rebuild. Each user's profile stays where it is and is handed to their target account, so they sign in to the same desktop. Hybrid and AD-joined devices are not supported. <strong>Not yet tested on a real device: pilot on a VM with a snapshot first.</strong></p>
           <div class="dm-actions">
             <button type="button" class="btn btn-secondary btn-xs" id="dmReadmeBtn">Open README</button>
             <button type="button" class="btn btn-secondary btn-xs" id="dmSamplesBtn">Sample CSVs</button>
@@ -1192,7 +1192,7 @@
               <input type="number" class="form-input form-input-compact dm-keep" id="dmStaleDays" value="14" min="1" max="365" style="max-width:100px;">
             </div>
           </div>
-          <div class="form-group" style="margin-top:6px;">
+          <div class="form-group">
             <label class="form-checkbox">
               <input type="checkbox" id="dmMapCommit">
               <span>Add the ready devices to the deployment group (otherwise the report only says what it would add)</span>
@@ -1247,7 +1247,7 @@
           <div id="dmPackageResult" class="dm-result hidden">
             <div class="dm-cmd"><span>Install command</span><code id="dmInstallCmd"></code><button type="button" class="jobs-link" data-dmcopy="dmInstallCmd">copy</button></div>
             <div class="dm-cmd"><span>Uninstall command</span><code id="dmUninstallCmd"></code><button type="button" class="jobs-link" data-dmcopy="dmUninstallCmd">copy</button></div>
-            <p class="form-help" style="margin:6px 0 0;">Install behaviour System. Detection: custom script <code>Detect-DeviceMigration.ps1</code> from the output folder. Assign as Required to the wave group. Every setting is in <code>Intune-AppSettings.txt</code>.</p>
+            <p class="form-help">Install behaviour System. Detection: custom script <code>Detect-DeviceMigration.ps1</code> from the output folder. Assign as Required to the wave group. Every setting is in <code>Intune-AppSettings.txt</code>.</p>
           </div>
         </div>
 
@@ -1258,13 +1258,13 @@
             <button type="button" class="btn btn-secondary btn-xs" data-dmlocal="Preflight">Preflight this PC</button>
             <button type="button" class="btn btn-secondary btn-xs" data-dmlocal="ExecuteDryRun">Execute dry run on this PC</button>
           </div>
-          <p class="form-help" style="margin-top:10px;">To move one device by hand (war room, no Intune), copy the device script, <code>MigrationMap.json</code> and the <code>.ppkg</code> to it, open a SYSTEM shell (<code>psexec -s -i powershell.exe</code>) in that folder, sign every user out and run:</p>
+          <p class="form-help">To move one device by hand (war room, no Intune), copy the device script, <code>MigrationMap.json</code> and the <code>.ppkg</code> to it, open a SYSTEM shell (<code>psexec -s -i powershell.exe</code>) in that folder, sign every user out and run:</p>
           <div class="dm-result">
             <div class="dm-cmd"><span>Preflight</span><code id="dmCmdPreflight"></code><button type="button" class="jobs-link" data-dmcopy="dmCmdPreflight">copy</button></div>
             <div class="dm-cmd"><span>Dry run</span><code id="dmCmdDry"></code><button type="button" class="jobs-link" data-dmcopy="dmCmdDry">copy</button></div>
             <div class="dm-cmd"><span>Move it</span><code id="dmCmdCommit"></code><button type="button" class="jobs-link" data-dmcopy="dmCmdCommit">copy</button></div>
           </div>
-          <p class="form-help" style="margin-top:6px;">On the device: logs in <code>C:\ProgramData\TenantMigration\Logs</code>, backups for rollback in <code>C:\ProgramData\TenantMigration\Backup</code>. Make sure it has a working local admin (LAPS) first: once it leaves the source tenant nobody can sign in with a work account until the target join succeeds.</p>
+          <p class="form-help">On the device: logs in <code>C:\ProgramData\TenantMigration\Logs</code>, backups for rollback in <code>C:\ProgramData\TenantMigration\Backup</code>. Make sure it has a working local admin (LAPS) first: once it leaves the source tenant nobody can sign in with a work account until the target join succeeds.</p>
         </div>
 
         <div class="log-section hidden" id="dmLog">

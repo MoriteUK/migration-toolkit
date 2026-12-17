@@ -1,7 +1,14 @@
 {
-  "version": "2.9.302",
+  "version": "2.9.303",
   "releaseDate": "2026-12-17",
   "changelog": [
+    {
+      "version": "2.9.303",
+      "date": "2026-12-17",
+      "changes": [
+        "Migration > Device Tenant Move: smaller boxes, text and spacing so the whole screen fits on one page."
+      ]
+    },
     {
       "version": "2.9.302",
       "date": "2026-12-17",

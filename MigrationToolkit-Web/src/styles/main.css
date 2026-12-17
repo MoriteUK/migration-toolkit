@@ -2031,7 +2031,7 @@ textarea.form-input-compact {
 #jobsDetailSearch { width: 180px; }
 
 /* Migration › Device Tenant Move */
-#deviceMoveView .form-card + .form-card { margin-top: 12px; }
+#deviceMoveView .form-card + .form-card { margin-top: 0; }
 .dm-grid    { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 4px 16px; margin-top: 8px; }
 .dm-muted   { font-weight: 400; color: #6b7280; }
 .dm-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -2041,3 +2041,21 @@ textarea.form-input-compact {
 .dm-cmd     { display: flex; align-items: baseline; gap: 10px; font-size: 12px; padding: 3px 0; }
 .dm-cmd > span { flex: 0 0 120px; color: #6b7280; }
 .dm-cmd > code { flex: 1; min-width: 0; word-break: break-all; font-size: 11.5px; color: #111827; }
+/* Device Tenant Move: tighter than the default form so the whole screen fits on one page */
+#deviceMoveView .view-title        { font-size: 24px; margin-bottom: 8px; }
+#deviceMoveView .form-card         { padding: 10px 14px; margin-bottom: 8px; border-radius: 8px; }
+#deviceMoveView .form-card-title   { font-size: 13.5px; margin-bottom: 4px; padding-bottom: 4px; }
+#deviceMoveView .form-help         { font-size: 11.5px; margin: 2px 0 4px; line-height: 1.4; }
+#deviceMoveView .form-group        { margin: 0 0 4px !important; }
+#deviceMoveView .form-label        { font-size: 11.5px; margin-bottom: 2px; }
+#deviceMoveView .form-input        { padding: 4px 8px; font-size: 12px; border-width: 1px; border-radius: 5px; }
+#deviceMoveView .btn-compact       { padding: 4px 10px; font-size: 12px; }
+#deviceMoveView .form-checkbox     { font-size: 12px; gap: 6px; }
+#deviceMoveView .form-checkbox input[type="checkbox"] { width: 14px; height: 14px; }
+#deviceMoveView .form-actions      { margin-top: 4px; padding-top: 0; border: 0; }
+#deviceMoveView .dm-grid           { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 12px; margin-top: 4px; }
+#deviceMoveView .dm-checks         { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 2px 12px; margin: 4px 0; }
+#deviceMoveView .dm-result         { margin-top: 4px; padding: 4px 8px; }
+#deviceMoveView .dm-cmd            { padding: 1px 0; font-size: 11.5px; }
+#deviceMoveView .dm-cmd > span     { flex-basis: 100px; }
+#deviceMoveView .log-output        { max-height: 220px; padding: 8px 10px; font-size: 12px; line-height: 1.45; }
