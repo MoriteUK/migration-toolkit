@@ -1,7 +1,14 @@
 {
-  "version": "2.9.300",
-  "releaseDate": "2026-12-16",
+  "version": "2.9.301",
+  "releaseDate": "2026-12-17",
   "changelog": [
+    {
+      "version": "2.9.301",
+      "date": "2026-12-17",
+      "changes": [
+        "Home > Started from this page: the status on each row (for example \"running, 16 left\") is now clickable. It lists every mapping in that stage for the workloads it was started on, running first, then failed, then done, with counts and when it started and finished."
+      ]
+    },
     {
       "version": "2.9.300",
       "date": "2026-12-16",
