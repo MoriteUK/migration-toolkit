@@ -1361,7 +1361,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         : [c.Failed ? 'bad' : 'ok', `finished ${homeTime(j.finishedAt)}, ${dNum(c.Done)} done${c.Failed ? `, ${dNum(c.Failed)} failed` : ''}`];
       return `<div class="jobs-row"><button type="button" class="jobs-link who" data-pick="${dEsc(j.prefix)}">${dEsc(j.prefix)}</button><span class="stage">${DASH_STAGE[j.stage]}</span>
         <span class="what">${j.workloads.map(w => DASH_WL_LABEL[w]).join(', ')} · started ${dashAgo(new Date(j.startedAt).toISOString())}</span>
-        <span class="state ${st[0]}">${st[1]}</span><button type="button" class="x" data-dropjob="${dEsc(j.id)}" title="Remove from list" aria-label="Remove from list">✕</button></div>`;
+        <button type="button" class="state ${st[0]}" data-job="${dEsc(j.id)}" title="Show the mappings in this ${DASH_STAGE[j.stage].toLowerCase()}">${st[1]}</button><button type="button" class="x" data-dropjob="${dEsc(j.id)}" title="Remove from list" aria-label="Remove from list">✕</button></div>`;
     }).join('');
   }
 
@@ -1373,13 +1373,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     const projects = [...DASH_WL.map(w => d.wl[w]).filter(Boolean), ...d.other].filter(p => where === '*' || p.Id === where);
     const rows = projects.flatMap(p => (p.Items || []).filter(i => !box || (i.Box === box && i.Kind === kind))
       .map(i => ({ ...i, wl: DASH_WL_LABEL[p.wl] || p.Name })));
-    homeItems.open = { rows, many: projects.length > 1 };
     const kindName = BOX_KINDS.find(k => k[0] === kind)?.[2];
-    document.getElementById('jobsDetailTitle').textContent = [home.prefix, projects.length > 1 ? 'All workloads' : DASH_WL_LABEL[projects[0].wl] || projects[0].Name, box ? `${box} ${kindName}` : 'All mappings'].join(' · ');
-    document.getElementById('jobsDetailOpen').innerHTML = projects.length > 1 ? '' : `<button type="button" class="btn btn-primary btn-xs" data-fly="${dEsc(projects[0].Id)}">↗ Open in FLY</button>`;
+    openHomeList(projects, rows, [home.prefix, projects.length > 1 ? 'All workloads' : DASH_WL_LABEL[projects[0].wl] || projects[0].Name, box ? `${box} ${kindName}` : 'All mappings'].join(' · '));
+  }
+  function openHomeList(projects, rows, title, summary = '') {
+    homeItems.open = { rows, many: projects.length > 1, summary };
+    document.getElementById('jobsDetailTitle').textContent = title;
+    document.getElementById('jobsDetailOpen').innerHTML = projects.length !== 1 ? '' : `<button type="button" class="btn btn-primary btn-xs" data-fly="${dEsc(projects[0].Id)}">↗ Open in FLY</button>`;
     document.getElementById('jobsDetailSearch').value = '';
     listDlg.classList.remove('hidden');
     drawHomeList();
+  }
+
+  // ---- Click a started stage's status: every mapping in that stage for its workloads, running first ----
+  async function showJobList(id) {
+    const j = home.jobs.find(x => x.id === id);
+    if (!j) return;
+    const key = homeKey(j.prefix);
+    if (!home.data[key]) await fetchHome(j.prefix);   // a domain other than the one on screen
+    const d = home.data[key]?.domain;
+    if (!d) { home.message = { ok: false, text: `${j.prefix}: couldn't read this domain from FLY. ${home.error[key] || ''}` }; return renderHome(); }
+    const box = j.stage === 'Verify' ? 'Verify' : j.stage === 'PreScan' ? 'Scan' : 'Sync';
+    const projects = j.workloads.map(w => d.wl[w]).filter(Boolean);
+    const order = { Running: 0, Failed: 1, Done: 2 };
+    const rows = projects.flatMap(p => (p.Items || []).filter(i => i.Box === box).map(i => ({ ...i, wl: DASH_WL_LABEL[p.wl] || p.Name })))
+      .sort((a, b) => (order[a.Kind] ?? 3) - (order[b.Kind] ?? 3) || String(b.Updated || '').localeCompare(String(a.Updated || '')));
+    const n = k => rows.filter(i => i.Kind === k).length;
+    const summary = [`${dNum(n('Running'))} running`, `${dNum(n('Done'))} done`, n('Failed') ? `${dNum(n('Failed'))} failed` : '']
+      .filter(Boolean).join(' · ') + ` · started ${homeTime(j.startedAt)}${j.finishedAt ? `, finished ${homeTime(j.finishedAt)}` : ''}` +
+      ` · checked ${homeTime(home.data[key].at)}`;
+    openHomeList(projects, rows, [j.prefix, DASH_STAGE[j.stage], j.workloads.map(w => DASH_WL_LABEL[w]).join(', ')].join(' · '), summary);
   }
   const homeListRows = () => {
     const q = document.getElementById('jobsDetailSearch').value.trim().toLowerCase();
@@ -1387,7 +1410,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
   function drawHomeList() {
     const rows = homeListRows(), many = homeItems.open.many;
-    document.getElementById('jobsDetailCount').textContent = `${dNum(rows.length)} mapping${rows.length === 1 ? '' : 's'}`;
+    document.getElementById('jobsDetailCount').textContent = homeItems.open.summary || `${dNum(rows.length)} mapping${rows.length === 1 ? '' : 's'}`;
     document.getElementById('jobsDetailBody').innerHTML = !rows.length ? '<div class="jobs-detail-note">Nothing matches.</div>' : `<table>
       <thead><tr>${many ? '<th>Workload</th>' : ''}<th>Source</th><th>Destination</th><th>Status</th><th>Last update</th><th>Error items</th></tr></thead>
       <tbody>${rows.map(i => `<tr>${many ? `<td class="dim">${dEsc(i.wl)}</td>` : ''}<td>${dEsc(i.Source)}</td><td>${dEsc(i.Destination)}</td>
@@ -1489,6 +1512,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.list) showHomeList(...b.dataset.list.split('|'));
+    else if (b.dataset.job) showJobList(b.dataset.job);
     else if (b.dataset.stage) openStageDialog(b.dataset.stage);
     else if (b.dataset.pick) pickHome(b.dataset.pick);
     else if (b.dataset.dismissmsg) { home.message = null; renderHome(); }

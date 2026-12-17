@@ -2008,7 +2008,8 @@ textarea.form-input-compact {
 .jobs-row .who     { white-space: nowrap; color: #6b7280; min-width: 140px; }
 .jobs-row .stage   { white-space: nowrap; color: #6b7280; min-width: 90px; }
 .jobs-row .what    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-.jobs-row .state   { white-space: nowrap; }
+.jobs-row .state   { white-space: nowrap; border: 0; background: none; padding: 0; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.jobs-row .state:hover { text-decoration-style: solid; }
 .jobs-row .state.running  { color: #1d4ed8; }
 .jobs-row .state.ok       { color: #166534; }
 .jobs-row .state.bad      { color: #b91c1c; }
